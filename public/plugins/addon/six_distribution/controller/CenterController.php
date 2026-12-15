@@ -88,8 +88,11 @@ class CenterController extends PluginAdminBaseController
                     ], $this->id($data, 'confirm_days', true));
                     break;
                 case 'stacking':
-                    Staff::saveStacking((int) get_admin_id(), $this->string($data, 'exclude_discounted'),
-                        $this->string($data, 'exclude_other_owner'));
+                    // Ignore stale forms after disable. A newly enabled peer may not be in this form yet.
+                    $other = array_key_exists('exclude_other_owner', $data) && Staff::referralAvailable()
+                        ? $this->string($data, 'exclude_other_owner')
+                        : (string) Staff::stacking(time())['exclude_other_owner'];
+                    Staff::saveStacking((int) get_admin_id(), $this->string($data, 'exclude_discounted'), $other);
                     break;
                 case 'cycle':
                     $enabled = $this->string($data, 'enabled');

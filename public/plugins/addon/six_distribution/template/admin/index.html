@@ -57,11 +57,14 @@
         <t-form-item>
           <t-checkbox class="six-exclude-discounted" v-model="stacking.discounted" :disabled="busy">优惠订单不计销售提成</t-checkbox>
         </t-form-item>
-        <p style="margin:-10px 0 20px;color:#606266">包括账单中的负数减免、代金券、拼团调价及用户等级插件确认的续费优惠。余额付款本身不算优惠。</p>
-        <t-form-item>
-          <t-checkbox class="six-exclude-other-owner" v-model="stacking.other" :disabled="busy">已有推介归属不计销售提成</t-checkbox>
-        </t-form-item>
-        <p style="margin:-10px 0 20px;color:#606266">按付款时的归属判断，即使商品未设置推介奖励也生效。推介计划中也排除销售归属时，双归属订单两边均不计佣。</p>
+        <p style="margin:-10px 0 20px;color:#606266">包括账单中的负数减免和能识别的续费折扣。仅用余额付款不算优惠。</p>
+        <details v-if="stacking.referralAvailable" class="six-optional" style="margin:0 0 20px">
+          <summary style="cursor:pointer;color:#0052d9">可选联动 · 推介计划{{ stacking.other ? '（已勾选）' : '' }}</summary>
+          <t-form-item style="margin:14px 0 8px">
+            <t-checkbox class="six-exclude-other-owner" v-model="stacking.other" :disabled="busy">已有推介归属不计销售提成</t-checkbox>
+          </t-form-item>
+          <p style="color:#606266">按付款时的推介归属判断，即使推介人未获奖励也生效。双方都排除时，双归属订单两边都不计佣。停用推介计划后暂停此规则，重新启用后沿用原设置。</p>
+        </details>
         <t-button theme="primary" :disabled="busy" @click="saveStacking">保存叠加规则</t-button>
       </t-form>
     </div>

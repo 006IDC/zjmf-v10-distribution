@@ -219,6 +219,19 @@ final class Staff
         return $personal;
     }
 
+    // Only inspect V10's active add-ons and registered events. Never open another add-on's tables.
+    public static function referralAvailable(): bool
+    {
+        $peer = 'SixRecommend';
+        $event = 'six_referral_owner_at_payment';
+        $active = Db::name('plugin')->where('module', 'addon')->where('status', 1)
+            ->whereIn('name', [$peer, 'IdcsmartRecommend'])->column('name');
+        if (count($active) !== 1 || !in_array($peer, $active, true)) return false;
+        return (bool) Db::name('plugin_hook')->where([
+            'module' => 'addon', 'plugin' => $peer, 'name' => $event, 'status' => 1,
+        ])->value('id') && method_exists(get_plugin_class($peer, 'addon'), parse_name($event, 1));
+    }
+
     public static function stacking(int $paidAt): array
     {
         // During a local upgrade the previous schema may still be active.
@@ -242,7 +255,7 @@ final class Staff
     public static function saveStacking(int $actor, string $discounted, string $other): void
     {
         if ($actor < 1 || !in_array($discounted, ['0', '1'], true) || !in_array($other, ['0', '1'], true)) {
-            throw new \DomainException('请明确选择两项叠加规则。');
+            throw new \DomainException('请选择有效的计提规则。');
         }
         Storage::table('stack_policy')->insert([
             'exclude_discounted' => (int) $discounted, 'exclude_other_owner' => (int) $other,
@@ -282,6 +295,7 @@ final class Staff
         unset($row);
         return [
             'staff' => $staff, 'owners' => $owners, 'rates' => $rates, 'policies' => $policies, 'cycles' => $cycles,
+            'referral_available' => self::referralAvailable(),
             'stacking' => self::stacking(time()),
         ];
     }

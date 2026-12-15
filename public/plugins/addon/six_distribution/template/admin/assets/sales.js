@@ -59,7 +59,7 @@
       closedPage: 1,
       states: {pending: '待审核', approved: '待打款', rejected: '已拒绝', paid: '已打款'},
       scenes: {first: '首购', repeat: '复购', renew: '续费', upgrade: '升级'},
-      stacking: {discounted: false, other: false},
+      stacking: {discounted: false, other: false, referralAvailable: false},
       orders: {
         excluded_discount: '优惠订单，不计提成',
         excluded_referral: '已有推介归属，不计提成',
@@ -170,7 +170,7 @@
         }
         if (this.data && this.data.manage && this.data.manage.stacking) {
           const policy = this.data.manage.stacking;
-          this.stacking = {discounted: Number(policy.exclude_discounted) === 1, other: Number(policy.exclude_other_owner) === 1};
+          this.stacking = {referralAvailable: !!this.data.manage.referral_available, discounted: Number(policy.exclude_discounted) === 1, other: Number(policy.exclude_other_owner) === 1};
         }
         if (this.data && this.data.manage && !this.options.staff.length) {
           await Promise.all(['staff', 'client', 'product'].map((type) => this.lookup(type, '')));
@@ -264,8 +264,9 @@
         }
       },
       async saveStacking() {
-        await this.mutate('manage', {form: 'stacking', exclude_discounted: Number(this.stacking.discounted),
-          exclude_other_owner: Number(this.stacking.other)}, '叠加规则已保存。');
+        const form = {form: 'stacking', exclude_discounted: Number(this.stacking.discounted)};
+        if (this.stacking.referralAvailable) form.exclude_other_owner = Number(this.stacking.other);
+        await this.mutate('manage', form, '叠加规则已保存。');
       },
       async mutate(action, form, message, afterSave) {
         if (this.busy) return;
