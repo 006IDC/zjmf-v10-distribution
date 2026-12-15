@@ -37,7 +37,7 @@ class SixDistribution extends Plugin
             $status = \think\facade\Db::name('plugin')->where('module','addon')->where('name','SixDistribution')
                 ->lock(true)->value('status');
             if ($status === null) return;
-            foreach (['clientarea_view_append', 'before_client_register'] as $name) {
+            foreach (['clientarea_view_append', 'before_client_register', 'six_sales_owner_at_payment'] as $name) {
                 $hook = ['module'=>'addon', 'plugin'=>'SixDistribution', 'name'=>$name];
                 if (!\think\facade\Db::name('plugin_hook')->where($hook)->value('id')) {
                     \think\facade\Db::name('plugin_hook')->insert($hook + ['status'=>(int)$status]);
@@ -91,6 +91,15 @@ class SixDistribution extends Plugin
         } catch (\Throwable $e) {
             error_log('[SixDistribution] Registration attribution failed');
         }
+    }
+
+    public function sixSalesOwnerAtPayment($event): bool
+    {
+        $id = (int) ($event['order_id'] ?? 0);
+        if ($id < 1 || !Storage::enabled()) return false;
+        $order = \think\facade\Db::name('order')->where('id', $id)->where('status', 'Paid')
+            ->where('pay_time', '>', 0)->find();
+        return $order && Ledger::hasOwner($order);
     }
 
     public function orderPaid($event)

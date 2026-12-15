@@ -2,6 +2,7 @@
 
 namespace addon\six_distribution\service;
 
+use addon\six_distribution\SixDistribution;
 use think\facade\Db;
 
 final class Staff
@@ -218,6 +219,29 @@ final class Staff
         return $personal;
     }
 
+    public static function stacking(int $paidAt): array
+    {
+        // During a local upgrade the previous schema may still be active.
+        $defaults = ['exclude_discounted' => 0, 'exclude_other_owner' => 0];
+        if (Storage::installedVersion() !== SixDistribution::VERSION) return $defaults;
+        $row = Storage::table('stack_policy')->where('effective_at', '<=', $paidAt)
+            ->order('effective_at', 'desc')->order('id', 'desc')->find();
+        if (!$row) return $defaults;
+        return ['exclude_discounted' => (int) $row['exclude_discounted'],
+            'exclude_other_owner' => (int) $row['exclude_other_owner']];
+    }
+
+    public static function saveStacking(int $actor, string $discounted, string $other): void
+    {
+        if ($actor < 1 || !in_array($discounted, ['0', '1'], true) || !in_array($other, ['0', '1'], true)) {
+            throw new \DomainException('请明确选择两项叠加规则。');
+        }
+        Storage::table('stack_policy')->insert([
+            'exclude_discounted' => (int) $discounted, 'exclude_other_owner' => (int) $other,
+            'actor_id' => $actor, 'effective_at' => time(),
+        ]);
+    }
+
     public static function management(): array
     {
         $staff = Storage::table('staff')->field('id,enabled')->order('id', 'desc')->limit(50)->select()->toArray();
@@ -250,6 +274,7 @@ final class Staff
         unset($row);
         return [
             'staff' => $staff, 'owners' => $owners, 'rates' => $rates, 'policies' => $policies, 'cycles' => $cycles,
+            'stacking' => self::stacking(time()),
         ];
     }
 

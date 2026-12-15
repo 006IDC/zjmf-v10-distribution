@@ -87,6 +87,10 @@ class CenterController extends PluginAdminBaseController
                         'upgrade' => $this->string($data, 'upgrade'),
                     ], $this->id($data, 'confirm_days', true));
                     break;
+                case 'stacking':
+                    Staff::saveStacking((int) get_admin_id(), $this->string($data, 'exclude_discounted'),
+                        $this->string($data, 'exclude_other_owner'));
+                    break;
                 case 'cycle':
                     $enabled = $this->string($data, 'enabled');
                     if (!in_array($enabled, ['0', '1'], true)) throw new \DomainException('请选择有效的启用状态。');

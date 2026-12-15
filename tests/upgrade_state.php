@@ -62,7 +62,7 @@ namespace {
             'status' => $enabled, 'config' => json_encode($custom)];
         Db::$registry = $expected;
         for ($pass = 0; $pass < 2; $pass++) {
-            if ($plugin->upgrade() !== true || count(Db::$hooks) !== 2 || Db::$registry !== $expected) {
+            if ($plugin->upgrade() !== true || array_keys(Db::$hooks) !== ['clientarea_view_append','before_client_register','six_sales_owner_at_payment'] || Db::$registry !== $expected) {
                 throw new RuntimeException('Upgrade changed status or custom settings');
             }
         }

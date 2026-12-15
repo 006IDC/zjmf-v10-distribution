@@ -23,7 +23,7 @@ final class Storage
     // Keep recording events between uploading a compatible update and applying it in V10.
     public static function supportsLedger(string $version): bool
     {
-        return $version === SixDistribution::VERSION;
+        return $version === SixDistribution::VERSION || $version === '1.0.0';
     }
 
     public static function enabled(): bool
@@ -63,6 +63,9 @@ final class Storage
             'rate_policy' => "product_id int unsigned PRIMARY KEY COMMENT '商品编号', first_bp smallint unsigned NOT NULL,
                 repeat_bp smallint unsigned NOT NULL, renew_bp smallint unsigned NOT NULL,
                 upgrade_bp smallint unsigned NOT NULL, confirm_days smallint unsigned NOT NULL DEFAULT 0",
+            'stack_policy' => "id bigint unsigned AUTO_INCREMENT PRIMARY KEY,
+                exclude_discounted tinyint unsigned NOT NULL, exclude_other_owner tinyint unsigned NOT NULL,
+                actor_id int unsigned NOT NULL, effective_at bigint unsigned NOT NULL, KEY effective (effective_at,id)",
             'cycle_policy' => "product_id int unsigned NOT NULL, cycle_name varchar(120) NOT NULL,
                 scene varchar(12) NOT NULL, basis_points smallint unsigned NOT NULL,
                 reward_cents bigint unsigned NOT NULL DEFAULT 0, enabled tinyint NOT NULL DEFAULT 1,

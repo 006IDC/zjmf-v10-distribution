@@ -9,6 +9,39 @@ final class Ledger
     private const STATEMENT_BATCH = 100;
     private const REFUND_FIELDS = 'id,order_id,client_id,host_id,refund_type,status,amount,refund_credit,refund_gateway,create_time';
 
+    private const EXCLUDED = ['excluded_discount', 'excluded_referral'];
+
+    public static function hasOwner(array $order): bool
+    {
+        $owner = Storage::table('owner')->where('client_id', $order['client_id'])->find();
+        return $owner && (int) $owner['assigned_at'] <= (int) $order['pay_time']
+            && self::activeStaff((int) $owner['staff_id']);
+    }
+
+    private static function activeStaff(int $id): bool
+    {
+        return Storage::table('staff')->where('id', $id)->where('enabled', 1)->value('id')
+            && Db::name('admin')->where('id', $id)->where('status', 1)->value('id');
+    }
+
+    private static function exclusion(array $order, array $lines): string
+    {
+        $rules = Staff::stacking((int) $order['pay_time']);
+        $event = ['order_id' => (int) $order['id']];
+        if ($rules['exclude_discounted']) {
+            foreach ($lines as $line) {
+                if (Money::cents($line['amount']) < 0) return 'excluded_discount';
+            }
+            if ($order['type'] === 'renew' && in_array(true, (array) hook('six_grade_discount_at_payment', $event), true)) {
+                return 'excluded_discount';
+            }
+        }
+        if ($rules['exclude_other_owner'] && in_array(true, (array) hook('six_referral_owner_at_payment', $event), true)) {
+            return 'excluded_referral';
+        }
+        return '';
+    }
+
     public static function capture(int $orderId): void
     {
         if ($orderId < 1) {
@@ -30,8 +63,7 @@ final class Ledger
                 return;
             }
             $staffId = (int) $owner['staff_id'];
-            if (!Storage::table('staff')->where('id', $staffId)->where('enabled', 1)->value('id')
-                || !Db::name('admin')->where('id', $staffId)->where('status', 1)->value('id')) {
+            if (!self::activeStaff($staffId)) {
                 return;
             }
 
@@ -79,11 +111,13 @@ final class Ledger
             }
             $items = OrderFacts::snapshot($lines, $rates, $amount, $clientId, (int) $order['pay_time'],
                 $repeat, $durations, $cycleRules);
+            // Record even a zero result to block replays, manual recovery and refund adjustments.
+            $reason = self::exclusion($order, $lines);
             Storage::table('order_snapshot')->insert([
                 'order_id' => $orderId, 'staff_id' => $staffId, 'client_id' => $clientId,
                 'paid_at' => (int) $order['pay_time'], 'amount_cents' => $amount,
                 'items_json' => json_encode($items ?? [], JSON_THROW_ON_ERROR),
-                'issue' => $items === null ? 'order_lines' : '',
+                'issue' => $reason !== '' ? $reason : ($items === null ? 'order_lines' : ''),
             ]);
         });
     }
@@ -256,12 +290,13 @@ final class Ledger
                         }
                     }
                 }
+                $held = $value['issue'] !== '' && !in_array($value['issue'], self::EXCLUDED, true);
                 $earned += $value['cents'];
-                $holdCount += $value['issue'] === '' ? 0 : 1;
+                $holdCount += $held ? 1 : 0;
                 $inMonth = $month === '' || date('Y-m', (int) $row['paid_at']) === $month;
                 if ($inMonth) {
                     $monthEarned += $value['cents'];
-                    $monthHoldCount += $value['issue'] === '' ? 0 : 1;
+                    $monthHoldCount += $held ? 1 : 0;
                     $monthOrderCount++;
                 }
                 if ($inMonth && $monthOrderCount > ($page - 1) * 30 && count($recent) < 30) {
