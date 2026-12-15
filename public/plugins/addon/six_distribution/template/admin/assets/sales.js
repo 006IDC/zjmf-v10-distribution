@@ -117,7 +117,7 @@
           ...params('overview'), employee: this.employee,
           review_state: this.reviewState, review_page: this.reviewPage, closed_page: this.closedPage
         }}));
-        if (this.data && !this.data[this.tab]) {
+        if (this.data && !this.data[this.tab==='evidence'?'review':this.tab]) {
           this.tab = ['personal', 'manage', 'review'].find((name) => !!this.data[name]) || 'personal';
         }
         if (this.data.review) this.reviewPage = this.data.review.page;
