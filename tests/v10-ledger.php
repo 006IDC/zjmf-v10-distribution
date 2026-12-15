@@ -165,10 +165,11 @@ Db::name('order_item')->insert(['id' => 500, 'order_id' => 400, 'client_id' => 2
     'host_id' => 600, 'type' => 'host', 'amount' => '100.00']);
 if ($socket !== '') {
     $rules = Storage::table('stack_policy')->getTable();
-    Db::execute("RENAME TABLE $rules TO stack_before_upgrade");
+    $cycles = Storage::table('cycle_policy')->getTable();
+    Db::execute("RENAME TABLE $rules TO stack_before_upgrade, $cycles TO cycle_before_upgrade");
 }
 $edition->orderPaid(['id' => 400]);
-if ($socket !== '') Db::execute("RENAME TABLE stack_before_upgrade TO $rules");
+if ($socket !== '') Db::execute("RENAME TABLE stack_before_upgrade TO $rules, cycle_before_upgrade TO $cycles");
 expect(1, Storage::table('order_snapshot')->count(), 'capture before local upgrade');
 
 Staff::assign(200, 102);

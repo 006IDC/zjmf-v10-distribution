@@ -37,7 +37,8 @@ class SixDistribution extends Plugin
             $status = \think\facade\Db::name('plugin')->where('module','addon')->where('name','SixDistribution')
                 ->lock(true)->value('status');
             if ($status === null) return;
-            foreach (['clientarea_view_append', 'before_client_register', 'six_sales_owner_at_payment'] as $name) {
+            foreach (['clientarea_view_append', 'before_client_register', 'six_sales_owner_at_payment',
+                'plugin_check_client_limit', 'client_list_where_query_append', 'client_search_where_query_append', 'order_list_where_query_append', 'host_list_where_query_append', 'host_search_where_query_append'] as $name) {
                 $hook = ['module'=>'addon', 'plugin'=>'SixDistribution', 'name'=>$name];
                 if (!\think\facade\Db::name('plugin_hook')->where($hook)->value('id')) {
                     \think\facade\Db::name('plugin_hook')->insert($hook + ['status'=>(int)$status]);

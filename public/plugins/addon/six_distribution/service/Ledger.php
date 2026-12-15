@@ -98,7 +98,14 @@ final class Ledger
             }
             $cycleRules = [];
             if ($products) {
-                foreach (Storage::table('cycle_policy')->whereIn('product_id', $products)->select()->toArray() as $cycleRule) {
+                try {
+                    $cycles = Storage::table('cycle_policy')->whereIn('product_id', $products)->select()->toArray();
+                } catch (\Throwable $e) {
+                    // The first public build only had product-level rules.
+                    if (strpos($e->getMessage(), '42S02') === false || strpos($e->getMessage(), 'cycle_policy') === false) throw $e;
+                    $cycles = [];
+                }
+                foreach ($cycles as $cycleRule) {
                     $cycleRules[(int) $cycleRule['product_id']][$cycleRule['cycle_name']][$cycleRule['scene']] = $cycleRule;
                 }
             }

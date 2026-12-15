@@ -62,7 +62,8 @@ namespace {
             'status' => $enabled, 'config' => json_encode($custom)];
         Db::$registry = $expected;
         for ($pass = 0; $pass < 2; $pass++) {
-            if ($plugin->upgrade() !== true || array_keys(Db::$hooks) !== ['clientarea_view_append','before_client_register','six_sales_owner_at_payment'] || Db::$registry !== $expected) {
+            if ($plugin->upgrade() !== true || array_keys(Db::$hooks) !== ['clientarea_view_append','before_client_register','six_sales_owner_at_payment',
+                'plugin_check_client_limit', 'client_list_where_query_append', 'client_search_where_query_append', 'order_list_where_query_append', 'host_list_where_query_append', 'host_search_where_query_append'] || Db::$registry !== $expected) {
                 throw new RuntimeException('Upgrade changed status or custom settings');
             }
         }
