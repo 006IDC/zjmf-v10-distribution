@@ -40,12 +40,24 @@ final class Ledger
             $products = array_filter(array_unique(array_map('intval', array_column($lines, 'product_id'))));
             $rates = $products ? Storage::table('rate')->whereIn('product_id', $products)->where('basis_points', '>', 0)
                 ->column('basis_points', 'product_id') : [];
+            if ($products) {
+                foreach (Storage::table('rate_policy')->whereIn('product_id', $products)->select()->toArray() as $policy) {
+                    $rates[(int) $policy['product_id']] = $policy;
+                }
+            }
             if (!$rates || Money::cents($order['amount']) <= 0) {
                 return;
             }
 
             $amount = Money::cents($order['amount']);
-            $items = OrderFacts::snapshot($lines, $rates, $amount, $clientId);
+            $repeat = [];
+            foreach ($lines as $line) {
+                if ($line['type'] === 'host' && (int) $line['product_id'] > 0) {
+                    $productId = (int) $line['product_id'];
+                    $repeat[$productId] = self::priorPaidPurchase($clientId, $productId, (int) $order['pay_time'], $orderId);
+                }
+            }
+            $items = OrderFacts::snapshot($lines, $rates, $amount, $clientId, (int) $order['pay_time'], $repeat);
             Storage::table('order_snapshot')->insert([
                 'order_id' => $orderId, 'staff_id' => $staffId, 'client_id' => $clientId,
                 'paid_at' => (int) $order['pay_time'], 'amount_cents' => $amount,
@@ -138,10 +150,13 @@ final class Ledger
         });
     }
 
-    public static function statement(int $staffId): array
+    public static function statement(int $staffId, string $month = '', int $page = 1): array
     {
         $earned = 0;
         $holdCount = 0;
+        $monthEarned = 0;
+        $monthHoldCount = 0;
+        $monthOrderCount = 0;
         $recent = [];
         $before = PHP_INT_MAX;
         do {
@@ -212,18 +227,48 @@ final class Ledger
                     ? $current
                     : ['cents' => 0, 'issue' => $issue];
                 }
+                if ($value['issue'] === '' && $value['cents'] > 0) {
+                    foreach ($row['items'] as $item) {
+                        if ((int) ($item['confirm_until'] ?? 0) > time()) {
+                            $value = ['cents' => 0, 'issue' => 'confirming'];
+                            break;
+                        }
+                    }
+                }
                 $earned += $value['cents'];
                 $holdCount += $value['issue'] === '' ? 0 : 1;
-                if (count($recent) < 30) {
+                $inMonth = $month === '' || date('Y-m', (int) $row['paid_at']) === $month;
+                if ($inMonth) {
+                    $monthEarned += $value['cents'];
+                    $monthHoldCount += $value['issue'] === '' ? 0 : 1;
+                    $monthOrderCount++;
+                }
+                if ($inMonth && $monthOrderCount > ($page - 1) * 30 && count($recent) < 30) {
                     $recent[] = [
                         'order_id' => $id, 'client_id' => (int) $row['client_id'],
                         'cents' => $value['cents'], 'issue' => $value['issue'],
+                        'paid_at' => (int) $row['paid_at'],
+                        'kind' => implode('、', array_unique(array_column($row['items'], 'kind'))),
                     ];
                 }
             }
         } while (count($batch) === self::STATEMENT_BATCH);
 
-        return ['earned' => $earned, 'holds' => $holdCount, 'orders' => $recent];
+        return ['earned' => $earned, 'holds' => $holdCount, 'orders' => $recent,
+            'month' => $month, 'month_earned' => $monthEarned,
+            'month_holds' => $monthHoldCount, 'month_orders' => $monthOrderCount];
+    }
+
+    private static function priorPaidPurchase(int $clientId, int $productId, int $paidAt, int $orderId): bool
+    {
+        $ids = Db::name('order')->where('client_id', $clientId)->whereIn('status', ['Paid', 'Refunded'])
+            ->where('pay_time', '<', $paidAt)->column('id');
+        $sameSecond = Db::name('order')->where('client_id', $clientId)->whereIn('status', ['Paid', 'Refunded'])
+            ->where('pay_time', $paidAt)->where('id', '<', $orderId)->column('id');
+        $ids = array_values(array_unique(array_merge($ids, $sameSecond)));
+        if (!$ids) return false;
+        return (bool) Db::name('order_item')->whereIn('order_id', $ids)
+            ->where('product_id', $productId)->where('type', 'host')->value('id');
     }
 
     public static function resolveRefund(int $actor, int $orderId, int $commission, string $reference): void

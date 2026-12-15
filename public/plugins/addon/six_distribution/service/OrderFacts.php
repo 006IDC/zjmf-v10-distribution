@@ -6,7 +6,8 @@ final class OrderFacts
 {
     public const PRODUCT_TYPES = ['host', 'renew', 'upgrade'];
 
-    public static function snapshot(array $lines, array $rates, int $orderAmount, int $clientId): ?array
+    public static function snapshot(array $lines, array $rates, int $orderAmount, int $clientId,
+        int $paidAt = 0, array $repeatByProduct = []): ?array
     {
         $items = [];
         $reductions = [];
@@ -19,9 +20,15 @@ final class OrderFacts
                 return null;
             }
             if ($isProduct && $host > 0 && $product > 0 && $value >= 0) {
+                $rule = $rates[$product] ?? 0;
+                $kind = $line['type'] === 'host'
+                    ? (empty($repeatByProduct[$product]) ? 'first' : 'repeat') : $line['type'];
                 $items[(int) $line['id']] = [
                     'host' => $host, 'product' => $product, 'net' => $value,
-                    'rate' => (int) ($rates[$product] ?? 0),
+                    'rate' => is_array($rule) ? (int) ($rule[$kind . '_bp'] ?? 0) : (int) $rule,
+                    'kind' => $kind,
+                    'confirm_until' => $paidAt && is_array($rule)
+                        ? $paidAt + (int) ($rule['confirm_days'] ?? 0) * 86400 : 0,
                 ];
             } elseif ($value < 0 && !$isProduct) {
                 $reductions[] = ['id' => (int) $line['id'], 'host' => $host, 'product' => $product, 'amount' => -$value];

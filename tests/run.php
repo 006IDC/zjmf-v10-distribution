@@ -38,6 +38,13 @@ namespace {
     ];
 
     $items = OrderFacts::snapshot($lines, [21 => 1500, 22 => 500], 2501, 101);
+    $policy = [21 => ['first_bp' => 2000, 'repeat_bp' => 1000, 'renew_bp' => 500,
+        'upgrade_bp' => 300, 'confirm_days' => 7], 22 => ['first_bp' => 2000,
+        'repeat_bp' => 1000, 'renew_bp' => 500, 'upgrade_bp' => 300, 'confirm_days' => 7]];
+    $policyItems = OrderFacts::snapshot($lines, $policy, 2501, 101, 1700000000, [21 => true]);
+    same(1000, $policyItems[1]['rate'], 'repeat purchase uses repeat rate');
+    same(500, $policyItems[2]['rate'], 'renewal uses renewal rate');
+    same(1700604800, $policyItems[1]['confirm_until'], 'confirmation time is frozen at payment');
     same(2501, array_sum(array_column($items, 'net')), 'net cents conserved');
     same([1608, 893], array_column($items, 'net'), 'scoped discount precedes order discount');
     same(null, OrderFacts::snapshot($lines, [21 => 1500], 2502, 101), 'reject inconsistent native total');
@@ -85,7 +92,7 @@ namespace {
             return substr($rule, strpos($rule, '::') + 2);
         }, $entry['auth_rule']);
     }, $auth[0]['child']);
-    same([['overview', 'withdraw'], ['overview', 'manage'], ['overview', 'review']], $actions, 'native permission roles do not imply each other');
+    same([['overview', 'withdraw'], ['overview', 'manage', 'lookup'], ['overview', 'review']], $actions, 'native permission roles do not imply each other');
     $names = array_map(static function (\ReflectionMethod $method): string {
         return $method->getName();
     }, (new \ReflectionClass(SixDistribution::class))->getMethods(\ReflectionMethod::IS_PUBLIC));

@@ -6,6 +6,62 @@ use think\facade\Db;
 
 final class Staff
 {
+    public static function lookup(string $type, string $keyword): array
+    {
+        $config = [
+            'staff' => ['table' => 'admin', 'label' => 'name', 'status' => true],
+            'client' => ['table' => 'client', 'label' => 'username', 'status' => false],
+            'product' => ['table' => 'product', 'label' => 'name', 'status' => false],
+        ][$type];
+        $query = Db::name($config['table'])->field('id,' . $config['label']);
+        if ($config['status']) $query->where('status', 1)->where('id', '>', 1);
+        if ($keyword !== '') {
+            if (ctype_digit($keyword)) {
+                $query->where('id', (int) $keyword);
+            } else {
+                $literal = str_replace(['%', '_', '\\'], '', $keyword);
+                if ($literal === '') return [];
+                $query->whereLike($config['label'], '%' . $literal . '%');
+            }
+        }
+        $rows = $query->order('id', 'desc')->limit(30)->select()->toArray();
+        if ($type === 'client') {
+            $rows = array_values(array_filter($rows, static fn(array $row): bool => self::clientAllowed((int) $row['id'])));
+        }
+        return array_map(static fn(array $row): array => [
+            'id' => (int) $row['id'], 'name' => (string) $row[$config['label']],
+        ], $rows);
+    }
+
+    public static function assignMany(array $clientIds, int $staffId): void
+    {
+        $ids = array_values(array_unique($clientIds));
+        if (!$ids || count($ids) > 100 || count($ids) !== count($clientIds) || min($ids) < 1) {
+            throw new \DomainException('每次请选择 1 至 100 位不同的客户。');
+        }
+        Db::transaction(static function () use ($ids, $staffId): void {
+            if ($staffId > 0 && (!Storage::table('staff')->where('id', $staffId)->where('enabled', 1)->value('id')
+                || !Db::name('admin')->where('id', $staffId)->where('status', 1)->value('id'))) {
+                throw new \DomainException('请选择已启用的销售员工。');
+            }
+            $found = Db::name('client')->whereIn('id', $ids)->lock(true)->column('id');
+            if (count($found) !== count($ids)) throw new \DomainException('选择的客户已变化，请重新搜索。');
+            foreach ($ids as $clientId) {
+                if (!self::clientAllowed($clientId)) throw new \DomainException('当前账号无权分配所选客户。');
+            }
+            foreach ($ids as $clientId) {
+                $prior = Storage::table('owner')->where('client_id', $clientId)->lock(true)->find();
+                if ($staffId === 0) {
+                    if ($prior) Storage::table('owner')->where('client_id', $clientId)->delete();
+                } elseif (!$prior) {
+                    Storage::table('owner')->insert(['client_id' => $clientId, 'staff_id' => $staffId, 'assigned_at' => time()]);
+                } elseif ((int) $prior['staff_id'] !== $staffId) {
+                    Storage::table('owner')->where('client_id', $clientId)->update(['staff_id' => $staffId, 'assigned_at' => time()]);
+                }
+            }
+        });
+    }
+
     public static function setStatus(int $id, bool $enabled): void
     {
         if ($id < 2) {
@@ -29,6 +85,7 @@ final class Staff
 
     public static function assign(int $clientId, int $staffId): void
     {
+        if (!self::clientAllowed($clientId)) throw new \DomainException('当前账号无权分配该客户。');
         Db::transaction(static function () use ($clientId, $staffId) {
             $client = Db::name('client')->where('id', $clientId)->lock(true)->value('id');
             if (!$client) {
@@ -71,12 +128,37 @@ final class Staff
         });
     }
 
-    public static function personal(int $id): ?array
+    public static function policy(int $productId, array $percent, int $confirmDays): void
+    {
+        if ($confirmDays < 0 || $confirmDays > 365) throw new \DomainException('确认期须在 0 至 365 天之间。');
+        $record = ['product_id' => $productId, 'confirm_days' => $confirmDays];
+        foreach (['first', 'repeat', 'renew', 'upgrade'] as $kind) {
+            $value = $percent[$kind] ?? null;
+            if (!is_string($value) || !preg_match('/^[0-9]{1,3}(?:\.[0-9]{1,2})?$/D', $value)) {
+                throw new \DomainException('请填写四种订单场景的提成比例。');
+            }
+            $basisPoints = Money::cents($value);
+            if ($basisPoints > 10000) throw new \DomainException('提成比例不可超过 100%。');
+            $record[$kind . '_bp'] = $basisPoints;
+        }
+        Db::transaction(static function () use ($productId, $record): void {
+            if (!Db::name('product')->where('id', $productId)->lock(true)->value('id')) {
+                throw new \DomainException('商品不存在。');
+            }
+            if (Storage::table('rate_policy')->where('product_id', $productId)->lock(true)->value('product_id')) {
+                Storage::table('rate_policy')->where('product_id', $productId)->update($record);
+            } else {
+                Storage::table('rate_policy')->insert($record);
+            }
+        });
+    }
+
+    public static function personal(int $id, string $month = '', int $page = 1): ?array
     {
         $staff = Storage::table('staff')->where('id', $id)->where('enabled', 1)->find();
         $personal = null;
         if ($staff) {
-            $statement = Ledger::statement($id);
+            $statement = Ledger::statement($id, $month, $page);
             $statement['available'] = (string) ($statement['earned'] - Payouts::reserved($id));
             $statement['earned'] = (string) $statement['earned'];
             $personal = [
@@ -94,10 +176,38 @@ final class Staff
 
     public static function management(): array
     {
+        $staff = Storage::table('staff')->field('id,enabled')->order('id', 'desc')->limit(50)->select()->toArray();
+        $owners = Storage::table('owner')->field('client_id,staff_id')->order('client_id', 'desc')->limit(50)->select()->toArray();
+        $owners = array_values(array_filter($owners, static fn(array $row): bool => self::clientAllowed((int) $row['client_id'])));
+        $rates = Storage::table('rate')->order('product_id', 'desc')->limit(50)->select()->toArray();
+        $policies = Storage::table('rate_policy')->order('product_id', 'desc')->limit(50)->select()->toArray();
+        $adminIds = array_unique(array_merge(array_column($staff, 'id'), array_column($owners, 'staff_id')));
+        $admins = $adminIds ? Db::name('admin')->whereIn('id', $adminIds)->column('name', 'id') : [];
+        $clientIds = array_column($owners, 'client_id');
+        $clients = $clientIds ? Db::name('client')->whereIn('id', $clientIds)->column('username', 'id') : [];
+        $productIds = array_unique(array_merge(array_column($rates, 'product_id'), array_column($policies, 'product_id')));
+        $products = $productIds ? Db::name('product')->whereIn('id', $productIds)->column('name', 'id') : [];
+        foreach ($staff as &$row) $row['name'] = $admins[$row['id']] ?? '已删除管理员';
+        unset($row);
+        foreach ($owners as &$row) {
+            $row['client_name'] = $clients[$row['client_id']] ?? '已删除客户';
+            $row['staff_name'] = $admins[$row['staff_id']] ?? '已删除管理员';
+        }
+        unset($row);
+        foreach ($rates as &$row) $row['product_name'] = $products[$row['product_id']] ?? '已删除商品';
+        unset($row);
+        foreach ($policies as &$row) $row['product_name'] = $products[$row['product_id']] ?? '已删除商品';
+        unset($row);
         return [
-            'staff' => Storage::table('staff')->field('id,enabled')->order('id', 'desc')->limit(50)->select()->toArray(),
-            'owners' => Storage::table('owner')->field('client_id,staff_id')->order('client_id', 'desc')->limit(50)->select()->toArray(),
-            'rates' => Storage::table('rate')->order('product_id', 'desc')->limit(50)->select()->toArray(),
+            'staff' => $staff, 'owners' => $owners, 'rates' => $rates, 'policies' => $policies,
         ];
+    }
+
+    private static function clientAllowed(int $clientId): bool
+    {
+        foreach (hook('plugin_check_client_limit', ['client_id' => $clientId]) as $response) {
+            if (is_array($response) && isset($response['status']) && (int) $response['status'] === 400) return false;
+        }
+        return true;
     }
 }

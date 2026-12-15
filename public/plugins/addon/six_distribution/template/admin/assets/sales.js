@@ -22,8 +22,16 @@
     el: '#content', components:{comConfig,comPagination},
     data: {
       tab: 'personal',
+      month: '',
+      monthPage: 1,
+      options: {staff: [], client: [], product: []},
+      batch: {form: 'owners', client_ids: [], staff_id: '0'},
+      confirmVisible: false,
+      pendingAssignment: null,
+      policy: {form: 'policy', product_id: '', first: '', repeat: '', renew: '', upgrade: '', confirm_days: '0'},
       orderColumns: [
         {colKey: 'order_id', title: '订单编号'}, {colKey: 'client_id', title: '客户编号'},
+        {colKey: 'paid_at', title: '付款时间'}, {colKey: 'kind', title: '订单类型'},
         {colKey: 'cents', title: '当前佣金'}, {colKey: 'issue', title: '核对状态'}
       ],
       requestColumns: [
@@ -51,6 +59,7 @@
       states: {pending: '待审核', approved: '待打款', rejected: '已拒绝', paid: '已打款'},
       orders: {
         order_lines: '订单项与订单金额待核对',
+        confirming: '确认期内，暂不可提现',
         order_changed: '订单金额或状态待核对',
         refund_scope: '退款范围待核对',
         refund_pending: '原生退款处理中',
@@ -67,6 +76,13 @@
       recovery: {form: 'recovery', order_id: '', staff_id: '', rates: '', reference: ''}
     },
     computed: {
+      months() {
+        const now = new Date();
+        return Array.from({length: 24}, (_, offset) => {
+          const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+          return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+        });
+      },
       invite() {
         return window.location.origin + this.data.personal.invite;
       }
@@ -87,9 +103,25 @@
           case 'owner':
             if (!positiveId('client_id') || !/^(?:0|[1-9][0-9]*)$/.test(value('staff_id'))) error = '请填写有效的客户编号和销售编号。';
             break;
+          case 'owners':
+            if (!Array.isArray(form.client_ids) || form.client_ids.length < 1 || form.client_ids.length > 100
+                || new Set(form.client_ids).size !== form.client_ids.length
+                || form.client_ids.some((id) => !/^[1-9][0-9]*$/.test(String(id)))
+                || !/^(?:0|[1-9][0-9]*)$/.test(value('staff_id'))) {
+              error = '请选 1 至 100 位不同客户和有效销售员工。';
+            }
+            break;
           case 'rate':
             if (!positiveId('product_id') || !/^[0-9]{1,3}(?:\.[0-9]{1,2})?$/.test(value('percentage')) || Number(value('percentage')) > 100) error = '请填写有效的商品编号和不超过 100% 的提成比例。';
             break;
+          case 'policy': {
+            const validPercent = (key) => /^[0-9]{1,3}(?:\.[0-9]{1,2})?$/.test(value(key)) && Number(value(key)) <= 100;
+            if (!positiveId('product_id') || !['first', 'repeat', 'renew', 'upgrade'].every(validPercent)
+                || !/^(?:0|[1-9][0-9]*)$/.test(value('confirm_days')) || Number(value('confirm_days')) > 365) {
+              error = '请选择商品，填写四类提成比例和 0 至 365 天确认期。';
+            }
+            break;
+          }
           case 'recovery':
             if (!positiveId('order_id') || !positiveId('staff_id') || !value('rates') || value('rates').length > 500 || value('reference').length < 10 || value('reference').length > 200) error = '请填写原订单、销售、付款时比例及至少 10 字的原始凭据。';
             break;
@@ -115,10 +147,15 @@
       async read() {
         this.data = result(await Axios.get(endpoint, {baseURL: '', params: {
           ...params('overview'), employee: this.employee,
+          month: this.month,
+          month_page: this.monthPage,
           review_state: this.reviewState, review_page: this.reviewPage, closed_page: this.closedPage
         }}));
         if (this.data && !this.data[this.tab==='evidence'?'review':this.tab]) {
           this.tab = ['personal', 'manage', 'review'].find((name) => !!this.data[name]) || 'personal';
+        }
+        if (this.data && this.data.manage && !this.options.staff.length) {
+          await Promise.all(['staff', 'client', 'product'].map((type) => this.lookup(type, '')));
         }
         if (this.data.review) this.reviewPage = this.data.review.page;
         if (this.data.review) this.closedPage = this.data.review.closed_page;
@@ -132,6 +169,34 @@
             this.withdrawal.request_key = window.sessionStorage.getItem('six-distribution-withdraw:' + staffId) || '';
           } catch (_) {}
         }
+      },
+      async lookup(type, keyword) {
+        if (!['staff', 'client', 'product'].includes(type)) return;
+        keyword = typeof keyword === 'string' ? keyword : '';
+        const found = result(await Axios.get(endpoint, {baseURL: '', params: {...params('lookup'), type, keyword: keyword || ''}}));
+        this.options[type] = found || [];
+      },
+      requestAssignment(form, message) {
+        if (this.busy || !this.validate(form)) return;
+        this.pendingAssignment = {form: {...form, client_ids: form.client_ids ? [...form.client_ids] : undefined}, message};
+        this.confirmVisible = true;
+      },
+      async confirmAssignment() {
+        if (!this.pendingAssignment || this.busy) return;
+        const pending = this.pendingAssignment;
+        this.confirmVisible = false;
+        this.pendingAssignment = null;
+        await this.mutate('manage', pending.form, pending.message);
+      },
+      changeMonth() {
+        this.monthPage = 1;
+        this.load();
+      },
+      turnMonth(page) {
+        const selected = typeof page === 'number' ? page : page.current;
+        if (!Number.isInteger(selected) || selected < 1 || this.busy) return;
+        this.monthPage = selected;
+        this.load();
       },
       selectReviewState() {
         this.reviewPage = 1;

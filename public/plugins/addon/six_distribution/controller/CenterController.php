@@ -16,8 +16,13 @@ class CenterController extends PluginAdminBaseController
     public function overview()
     {
         return $this->respond('overview', function (int $id, array $grants): array {
-            $personal = $grants['withdraw'] ? Staff::personal($id) : null;
-            $manage = $grants['manage'] ? Staff::management() : null;
+            $month = $this->string(['month' => $this->request->get('month', '')], 'month');
+            if ($month !== '' && !preg_match('/^20[0-9]{2}-(?:0[1-9]|1[0-2])$/D', $month)) {
+                throw new \DomainException('请选择有效的统计月份。');
+            }
+            $monthPage = $this->id(['month_page' => $this->request->get('month_page', '1')], 'month_page');
+            $personal = $grants['withdraw'] ? Staff::personal($id, $month, $monthPage) : null;
+            $manage = $grants['manage'] && $this->nativeCatalogAccess($id) ? Staff::management() : null;
             $review = null;
             if ($grants['review']) {
                 $employeeId = $this->id(['employee' => $this->request->get('employee', '0')], 'employee', true);
@@ -47,6 +52,9 @@ class CenterController extends PluginAdminBaseController
     public function manage()
     {
         return $this->respond('manage', function (): array {
+            if (!$this->nativeCatalogAccess((int) get_admin_id())) {
+                throw new \DomainException('请先取得 V10 原生管理员、客户和商品列表权限。');
+            }
             $this->requirePost();
             $data = $this->request->post();
             switch ($this->string($data, 'form')) {
@@ -60,13 +68,44 @@ class CenterController extends PluginAdminBaseController
                 case 'owner':
                     Staff::assign($this->id($data, 'client_id'), $this->id($data, 'staff_id', true));
                     break;
+                case 'owners':
+                    $clients = $data['client_ids'] ?? [];
+                    if (!is_array($clients) || !$clients || count($clients) > 100) {
+                        throw new \DomainException('每次请选择 1 至 100 位客户。');
+                    }
+                    Staff::assignMany(array_map(fn($client) => $this->id(['id' => $client], 'id'), $clients),
+                        $this->id($data, 'staff_id', true));
+                    break;
                 case 'rate':
                     Staff::rate($this->id($data, 'product_id'), Money::cents($this->string($data, 'percentage')));
+                    break;
+                case 'policy':
+                    Staff::policy($this->id($data, 'product_id'), [
+                        'first' => $this->string($data, 'first'),
+                        'repeat' => $this->string($data, 'repeat'),
+                        'renew' => $this->string($data, 'renew'),
+                        'upgrade' => $this->string($data, 'upgrade'),
+                    ], $this->id($data, 'confirm_days', true));
                     break;
                 default:
                     throw new \DomainException('请从设置表单提交。');
             }
             return [];
+        });
+    }
+
+    public function lookup()
+    {
+        return $this->respond('manage', function (): array {
+            if (!$this->nativeCatalogAccess((int) get_admin_id())) {
+                throw new \DomainException('请先取得 V10 原生管理员、客户和商品列表权限。');
+            }
+            $type = $this->string(['type' => $this->request->get('type', '')], 'type');
+            $keyword = $this->string(['keyword' => $this->request->get('keyword', '')], 'keyword');
+            if (mb_strlen($keyword) > 80 || !in_array($type, ['staff', 'client', 'product'], true)) {
+                throw new \DomainException('请选择有效的搜索条件。');
+            }
+            return Staff::lookup($type, $keyword);
         });
     }
 
@@ -90,6 +129,16 @@ class CenterController extends PluginAdminBaseController
             Payouts::review($actor, $this->id($data, 'id'), $this->string($data, 'state'), $this->string($data, 'reference'));
             return [];
         });
+    }
+
+    private function nativeCatalogAccess(int $adminId): bool
+    {
+        if ($adminId === 1) return true;
+        $rules = (new AuthRuleModel())->getAdminAuthRule($adminId);
+        foreach (['AdminController::adminList', 'ClientController::clientList', 'ProductController::productList'] as $suffix) {
+            if (!in_array('app\\admin\\controller\\' . $suffix, $rules, true)) return false;
+        }
+        return true;
     }
 
     private function respond(string $action, callable $callback)
