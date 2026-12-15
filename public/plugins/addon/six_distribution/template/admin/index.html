@@ -115,7 +115,7 @@
         <t-button style="margin:16px 0 0 178px" theme="primary" :disabled="busy" @click="mutate('manage', cycle, '周期提成与奖励已保存。')">保存周期规则</t-button>
       </t-form>
       <t-table row-key="key" :data="data.manage.cycles" :columns="[{colKey:'product_name',title:'商品'},{colKey:'cycle_name',title:'计费周期'},{colKey:'scene',title:'订单场景'},{colKey:'basis_points',title:'提成'},{colKey:'reward_cents',title:'奖励'},{colKey:'enabled',title:'状态'}]" hover>
-        <template #basis_points="{row}">{{money(row.basis_points)}}%</template><template #reward_cents="{row}">{{money(row.reward_cents)}} 元</template><template #enabled="{row}">{{Number(row.enabled)===1?'启用':'停用'}}</template>
+        <template #scene="{row}">{{scenes[row.scene] || row.scene}}</template><template #basis_points="{row}">{{money(row.basis_points)}}%</template><template #reward_cents="{row}">{{money(row.reward_cents)}} 元</template><template #enabled="{row}">{{Number(row.enabled)===1?'启用':'停用'}}</template>
       </t-table>
     </div>
   </t-tab-panel>

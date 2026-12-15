@@ -18,6 +18,8 @@ vm.runInNewContext(source, {
   comConfig:{},comPagination:{},Vue: function (options) { app = {...options.data}; for (const [name, fn] of Object.entries(options.methods)) app[name] = fn.bind(app); }
 });
 const check = (form, expected) => assert.equal(app.validate(form), expected, JSON.stringify(form));
+assert.deepEqual(Object.fromEntries(Object.entries(app.scenes)), {first:'首购',repeat:'复购',renew:'续费',upgrade:'升级'});
+assert.ok(html.includes('<template #scene="{row}">{{scenes[row.scene] || row.scene}}</template>'));
 check({form:'withdraw',amount:'40.00',account:'sample-account'},true);
 check({form:'withdraw',amount:'0',account:'sample-account'},false);
 check({form:'withdraw',amount:'40.001',account:'sample-account'},false);

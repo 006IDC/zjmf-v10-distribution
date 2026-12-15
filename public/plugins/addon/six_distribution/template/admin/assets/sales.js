@@ -58,6 +58,7 @@
       reviewPage: 1,
       closedPage: 1,
       states: {pending: '待审核', approved: '待打款', rejected: '已拒绝', paid: '已打款'},
+      scenes: {first: '首购', repeat: '复购', renew: '续费', upgrade: '升级'},
       orders: {
         order_lines: '订单项与订单金额待核对',
         confirming: '确认期内，暂不可提现',
