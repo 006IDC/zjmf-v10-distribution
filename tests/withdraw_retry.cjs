@@ -37,7 +37,7 @@ const axios = {
 function boot() {
   const context = {
     window: {location: {pathname: '/admin/plugin'}, crypto, sessionStorage}, Axios: axios,
-    Vue: function (options) {
+    comConfig:{},comPagination:{},Vue: function (options) {
       app = {...options.data};
       for (const [name, method] of Object.entries(options.methods)) app[name] = method.bind(app);
     }
@@ -68,6 +68,7 @@ function fill() { app.withdrawal.amount = '40.00'; app.withdrawal.account = 'sam
   const rejectedKey = posts.at(-1).request_key;
   assert.notEqual(rejectedKey, posts[0].request_key, 'a new application gets a new number');
   applications.set(rejectedKey, 'rejected');
+  fill();
   app.withdrawal.request_key = rejectedKey;
   app.sendWithdrawal(); await settle();
   assert.equal(app.message, '', 'a rejected old application is not reported as a new one');

@@ -19,8 +19,27 @@
   }
 
   new Vue({
-    el: '#six-distribution-basic',
+    el: '#content', components:{comConfig,comPagination},
     data: {
+      tab: 'personal',
+      orderColumns: [
+        {colKey: 'order_id', title: '订单编号'}, {colKey: 'client_id', title: '客户编号'},
+        {colKey: 'cents', title: '当前佣金'}, {colKey: 'issue', title: '核对状态'}
+      ],
+      requestColumns: [
+        {colKey: 'id', title: '编号'}, {colKey: 'amount_cents', title: '金额'},
+        {colKey: 'state', title: '状态'}, {colKey: 'reference', title: '打款凭证'}
+      ],
+      openColumns: [
+        {colKey: 'id', title: '编号'}, {colKey: 'staff_id', title: '员工'},
+        {colKey: 'amount_cents', title: '金额'}, {colKey: 'account', title: '收款档案编号'},
+        {colKey: 'state', title: '状态'}
+      ],
+      closedColumns: [
+        {colKey: 'id', title: '编号'}, {colKey: 'staff_id', title: '员工'},
+        {colKey: 'amount_cents', title: '金额'}, {colKey: 'state', title: '状态'},
+        {colKey: 'reference', title: '凭证'}
+      ],
       busy: false,
       data: null,
       error: '',
@@ -43,7 +62,7 @@
       rate: {form: 'rate', product_id: '', percentage: ''},
       withdrawal: {amount: '', account: '', request_key: ''},
       withdrawalStaffId: 0,
-      decision: {id: '', state: 'approved', reference: ''},
+      decision: {form: 'decision', id: '', state: 'approved', reference: ''},
       refundReview: {form: 'refund', order_id: '', commission: '', reference: ''},
       recovery: {form: 'recovery', order_id: '', staff_id: '', rates: '', reference: ''}
     },
@@ -56,6 +75,38 @@
       this.load();
     },
     methods: {
+      validate(form) {
+        const value = (key) => String(form[key] == null ? '' : form[key]).trim();
+        const positiveId = (key) => /^[1-9][0-9]*$/.test(value(key));
+        const money = (key) => /^[0-9]{1,12}(?:\.[0-9]{1,2})?$/.test(value(key));
+        let error = '';
+        switch (form.form) {
+          case 'staff':
+            if (!positiveId('staff_id') || !['0', '1'].includes(value('enabled'))) error = '请填写有效的管理员编号和销售状态。';
+            break;
+          case 'owner':
+            if (!positiveId('client_id') || !/^(?:0|[1-9][0-9]*)$/.test(value('staff_id'))) error = '请填写有效的客户编号和销售编号。';
+            break;
+          case 'rate':
+            if (!positiveId('product_id') || !/^[0-9]{1,3}(?:\.[0-9]{1,2})?$/.test(value('percentage')) || Number(value('percentage')) > 100) error = '请填写有效的商品编号和不超过 100% 的提成比例。';
+            break;
+          case 'recovery':
+            if (!positiveId('order_id') || !positiveId('staff_id') || !value('rates') || value('rates').length > 500 || value('reference').length < 10 || value('reference').length > 200) error = '请填写原订单、销售、付款时比例及至少 10 字的原始凭据。';
+            break;
+          case 'refund':
+            if (!positiveId('order_id') || !money('commission') || value('reference').length < 10 || value('reference').length > 200) error = '请填写原订单、退款后提成及至少 10 字的核对依据。';
+            break;
+          case 'decision':
+            if (!positiveId('id') || !['approved', 'rejected', 'paid'].includes(value('state')) || (value('state') === 'paid' && (!value('reference') || value('reference').length > 120))) error = '请填写申请编号、审核操作和打款凭证。';
+            break;
+          case 'withdraw':
+            if (!money('amount') || Number(value('amount')) <= 0 || !/^[A-Za-z0-9_-]{1,64}$/.test(value('account'))) error = '请填写有效的提现金额和线下收款档案编号。';
+            break;
+        }
+        if (error) this.message = '';
+        this.error = error;
+        return !error;
+      },
       money(value) {
         const cents = BigInt(value || 0);
         const absolute = cents < 0n ? -cents : cents;
@@ -66,6 +117,9 @@
           ...params('overview'), employee: this.employee,
           review_state: this.reviewState, review_page: this.reviewPage, closed_page: this.closedPage
         }}));
+        if (this.data && !this.data[this.tab]) {
+          this.tab = ['personal', 'manage', 'review'].find((name) => !!this.data[name]) || 'personal';
+        }
         if (this.data.review) this.reviewPage = this.data.review.page;
         if (this.data.review) this.closedPage = this.data.review.closed_page;
         const staffId = this.data.personal ? Number(this.data.personal.staff_id) : 0;
@@ -84,11 +138,13 @@
         this.load();
       },
       reviewTurn(page) {
+        page = typeof page === 'number' ? page : page.current;
         if (this.busy || !this.data || !this.data.review || page < 1 || page > this.data.review.pages) return;
         this.reviewPage = page;
         this.load();
       },
       closedTurn(page) {
+        page = typeof page === 'number' ? page : page.current;
         if (this.busy || !this.data || !this.data.review || page < 1 || page > this.data.review.closed_pages) return;
         this.closedPage = page;
         this.load();
@@ -113,6 +169,7 @@
       },
       async mutate(action, form, message, afterSave) {
         if (this.busy) return;
+        if (!this.validate(form)) return;
         this.busy = true;
         this.error = '';
         this.message = '';
@@ -130,6 +187,7 @@
       },
       async sendWithdrawal() {
         if (this.busy || !this.data || !this.data.personal) return;
+        if (!this.validate({form: 'withdraw', ...this.withdrawal})) return;
         const slot = 'six-distribution-withdraw:' + this.data.personal.staff_id;
         if (!this.withdrawal.request_key) this.withdrawal.request_key = newRequestKey();
         const form = {...this.withdrawal};

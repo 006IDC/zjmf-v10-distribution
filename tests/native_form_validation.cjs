@@ -1,0 +1,30 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync('public/plugins/addon/six_distribution/template/admin/index.html', 'utf8');
+const source = fs.readFileSync('public/plugins/addon/six_distribution/template/admin/assets/sales.js', 'utf8');
+assert.equal(/<form\b|<input\b|<select\b|sales\.css/.test(html), false);
+for (const tag of ['t-form', 't-form-item', 't-input', 't-select', 't-table', 'com-pagination']) assert.ok(html.includes('<' + tag));
+let app;
+vm.runInNewContext(source, {
+  window: {location: {pathname: '/admin/plugin'}},
+  comConfig:{},comPagination:{},Vue: function (options) { app = {...options.data}; for (const [name, fn] of Object.entries(options.methods)) app[name] = fn.bind(app); }
+});
+const check = (form, expected) => assert.equal(app.validate(form), expected, JSON.stringify(form));
+check({form:'withdraw',amount:'40.00',account:'sample-account'},true);
+check({form:'withdraw',amount:'0',account:'sample-account'},false);
+check({form:'withdraw',amount:'40.001',account:'sample-account'},false);
+check({form:'withdraw',amount:'40',account:'bad account'},false);
+check({form:'staff',staff_id:'12',enabled:'1'},true);
+check({form:'staff',staff_id:'0',enabled:'1'},false);
+check({form:'owner',client_id:'12',staff_id:'0'},true);
+check({form:'owner',client_id:'12',staff_id:'-1'},false);
+check({form:'rate',product_id:'30',percentage:'100.00'},true);
+check({form:'rate',product_id:'30',percentage:'100.01'},false);
+check({form:'recovery',order_id:'9',staff_id:'12',rates:'300:25.00',reference:'original-log-123'},true);
+check({form:'recovery',order_id:'9',staff_id:'12',rates:'',reference:'original-log-123'},false);
+check({form:'refund',order_id:'9',commission:'4.50',reference:'original-log-123'},true);
+check({form:'refund',order_id:'9',commission:'4.501',reference:'original-log-123'},false);
+check({form:'decision',id:'9',state:'paid',reference:'proof'},true);
+check({form:'decision',id:'9',state:'paid',reference:''},false);
+console.log('PASS native forms and validation');
