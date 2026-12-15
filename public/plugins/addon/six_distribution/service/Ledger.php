@@ -45,19 +45,40 @@ final class Ledger
                     $rates[(int) $policy['product_id']] = $policy;
                 }
             }
-            if (!$rates || Money::cents($order['amount']) <= 0) {
+            if (Money::cents($order['amount']) <= 0) {
                 return;
             }
 
             $amount = Money::cents($order['amount']);
             $repeat = [];
+            $hostIds = array_values(array_unique(array_filter(array_map('intval', array_column($lines, 'host_id')))));
+            $hosts = $hostIds ? Db::name('host')->whereIn('id', $hostIds)
+                ->field('id,client_id,product_id,billing_cycle_name,billing_cycle_time')->select()->toArray() : [];
+            $hosts = array_column($hosts, null, 'id');
+            $durations = [];
+            foreach ($lines as $line) {
+                $host = $hosts[(int) $line['host_id']] ?? null;
+                if ($host && (int) $host['client_id'] === $clientId
+                    && (int) $host['product_id'] === (int) $line['product_id']) {
+                    $durations[(int) $line['host_id']] = ['name' => trim((string) $host['billing_cycle_name']),
+                        'seconds' => max(0, (int) $host['billing_cycle_time'])];
+                }
+            }
+            $cycleRules = [];
+            if ($products) {
+                foreach (Storage::table('cycle_policy')->whereIn('product_id', $products)->select()->toArray() as $cycleRule) {
+                    $cycleRules[(int) $cycleRule['product_id']][$cycleRule['cycle_name']][$cycleRule['scene']] = $cycleRule;
+                }
+            }
+            if (!$rates && !$cycleRules) return;
             foreach ($lines as $line) {
                 if ($line['type'] === 'host' && (int) $line['product_id'] > 0) {
                     $productId = (int) $line['product_id'];
                     $repeat[$productId] = self::priorPaidPurchase($clientId, $productId, (int) $order['pay_time'], $orderId);
                 }
             }
-            $items = OrderFacts::snapshot($lines, $rates, $amount, $clientId, (int) $order['pay_time'], $repeat);
+            $items = OrderFacts::snapshot($lines, $rates, $amount, $clientId, (int) $order['pay_time'],
+                $repeat, $durations, $cycleRules);
             Storage::table('order_snapshot')->insert([
                 'order_id' => $orderId, 'staff_id' => $staffId, 'client_id' => $clientId,
                 'paid_at' => (int) $order['pay_time'], 'amount_cents' => $amount,

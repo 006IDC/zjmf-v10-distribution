@@ -32,6 +32,8 @@ spl_autoload_register(static function (string $class) use ($plugin): void {
 use addon\six_distribution\controller\CenterController;
 use addon\six_distribution\service\Invitations;
 use addon\six_distribution\service\Ledger;
+use addon\six_distribution\service\OrderFacts;
+use addon\six_distribution\service\SalesScope;
 use addon\six_distribution\SixDistribution;
 use addon\six_distribution\service\Payouts;
 use addon\six_distribution\service\Staff;
@@ -67,6 +69,7 @@ $ddl = [
     'admin_role (id integer primary key)',
     'admin_role_link (admin_role_id integer, admin_id integer)',
     'product (id integer primary key, name text)',
+    'host (id integer primary key, client_id integer, product_id integer, billing_cycle_name text, billing_cycle_time integer)',
     '`order` (id integer primary key, client_id integer, status text, amount text, refund_amount text, type text, pay_time integer)',
     'order_item (id integer primary key, order_id integer, client_id integer, product_id integer, host_id integer, type text, amount text)',
     'refund_record (id integer primary key, client_id integer, order_id integer, host_id integer, refund_type text,
@@ -76,6 +79,8 @@ $ddl = [
     'addon_six_distribution_basic_rate (product_id integer primary key, basis_points integer)',
     'addon_six_distribution_basic_rate_policy (product_id integer primary key, first_bp integer,
         repeat_bp integer, renew_bp integer, upgrade_bp integer, confirm_days integer)',
+    'addon_six_distribution_basic_cycle_policy (product_id integer, cycle_name text, scene text,
+        basis_points integer, reward_cents integer, enabled integer, primary key(product_id,cycle_name,scene))',
     'addon_six_distribution_basic_order_snapshot (order_id integer primary key, staff_id integer, client_id integer,
         paid_at integer, amount_cents integer, items_json text, issue text)',
     'addon_six_distribution_basic_refund_resolution (order_id integer primary key, refund_hash text,
@@ -90,7 +95,7 @@ if ($socket !== '') {
     if (Db::query('SHOW TABLES')) {
         throw new RuntimeException('MySQL tests require the empty v10_public_sales_test database.');
     }
-    foreach (array_slice($ddl, 0, -8) as $table) {
+    foreach (array_slice($ddl, 0, -9) as $table) {
         $table = str_replace('integer primary key', 'bigint primary key', $table);
         Db::execute('CREATE TEMPORARY TABLE ' . $table . ' ENGINE=InnoDB');
     }
@@ -246,9 +251,19 @@ expect(101, $view['data']['personal']['staff_id'], 'request retry is scoped to t
 expect(null, $view['data']['review'], 'employee cannot inspect finance data through a request parameter');
 expect([201], array_map('intval', $view['data']['personal']['customers']), 'employee only sees assigned customer');
 expect(404, $controller->review()->getData()['status'], 'employee cannot call review directly');
+expect(400, $edition->pluginCheckClientLimit(['client_id' => 200])['status'], 'staff cannot open another employee client detail');
+expect(null, $edition->pluginCheckClientLimit(['client_id' => 201]), 'staff can open own client detail');
+$clientQuery = Db::name('client')->alias('c')->field('c.id');
+SalesScope::restrictClientQuery(['app' => 'admin', 'query' => $clientQuery]);
+expect([201], array_map('intval', $clientQuery->column('id')), 'native client list is limited to assigned customers');
+$orderQuery = Db::name('order')->alias('o')->field('o.id');
+SalesScope::restrictQuery(['app' => 'admin', 'query' => $orderQuery], 'o');
+expect(false, in_array(400, array_map('intval', $orderQuery->column('id')), true), 'native order list hides another employee order');
+
 request()->withMiddleware(['admin_id' => 900])->withGet(['employee' => '101']);
 $view = $controller->overview()->getData();
 expect(200, $view['status'], 'finance role sees finance page');
+expect(null, $edition->pluginCheckClientLimit(['client_id' => 200]), 'non-sales finance role keeps original client access');
 expect(null, $view['data']['personal'], 'finance alone gives no employee identity');
 expect(101, $view['data']['review']['balance']['employee'], 'finance sees selected employee earnings');
 // Fifty older approved requests must not hide the next request awaiting review.
@@ -440,11 +455,44 @@ expect(1000, (int) $laterPaid[1407]['rate'], 'later payment remains repeat even 
 expect(true, Ledger::statement(101)['holds'] >= 2, 'unexpired confirmation holds commission');
 expect(2500, Ledger::statement(101)['earned'], 'confirmation prevents early withdrawal');
 expect(2, Staff::management()['policies'][0]['confirm_days'], 'policy remains visible to manager');
+Db::name('client')->insert(['id' => 205, 'username' => '客户己', 'create_time' => time()]);
+Staff::assign(205, 101);
+Staff::cyclePolicy(300, '月付', 'first', '30', '10', true);
+Db::name('host')->insert(['id' => 709, 'client_id' => 205, 'product_id' => 300,
+    'billing_cycle_name' => '月付', 'billing_cycle_time' => 2419200]);
+Db::name('order')->insert(['id' => 409, 'client_id' => 205, 'status' => 'Paid', 'amount' => '100.00',
+    'refund_amount' => '0.00', 'type' => 'new', 'pay_time' => time() + 2]);
+Db::name('order_item')->insert(['id' => 1409, 'order_id' => 409, 'client_id' => 205,
+    'product_id' => 300, 'host_id' => 709, 'type' => 'host', 'amount' => '100.00']);
+Ledger::capture(409);
+$cycleItem = json_decode(Storage::table('order_snapshot')->where('order_id', 409)->value('items_json'), true)[1409];
+expect(3000, (int) $cycleItem['rate'], 'month-specific first purchase rate frozen');
+expect(1000, (int) $cycleItem['reward_cents'], 'month-specific reward frozen');
+expect('月付', $cycleItem['cycle_name'], 'stable host cycle name frozen');
+Ledger::capture(409);
+expect(1, (int) Storage::table('order_snapshot')->where('order_id', 409)->count(), 'repeated paid event does not duplicate reward');
+Staff::cyclePolicy(300, '月付', 'repeat', '40', '10', false);
+Db::name('host')->insert(['id' => 710, 'client_id' => 205, 'product_id' => 300,
+    'billing_cycle_name' => '月付', 'billing_cycle_time' => 2592000]);
+Db::name('order')->insert(['id' => 410, 'client_id' => 205, 'status' => 'Paid', 'amount' => '100.00',
+    'refund_amount' => '0.00', 'type' => 'new', 'pay_time' => time() + 3]);
+Db::name('order_item')->insert(['id' => 1410, 'order_id' => 410, 'client_id' => 205,
+    'product_id' => 300, 'host_id' => 710, 'type' => 'host', 'amount' => '100.00']);
+Ledger::capture(410);
+$disabledItem = json_decode(Storage::table('order_snapshot')->where('order_id', 410)->value('items_json'), true)[1410];
+expect(1000, (int) $disabledItem['rate'], 'disabled cycle rule falls back to repeat rate');
+expect(0, (int) $disabledItem['reward_cents'], 'disabled cycle rule grants no new reward');
+$refund409 = ['status' => 'Refunded', 'refund_type' => 'order', 'host_id' => 709, 'client_id' => 205,
+    'refund_credit' => '50.00', 'refund_gateway' => '0.00', 'amount' => '50.00'];
+expect(2000, OrderFacts::current([1409 => $cycleItem], [$refund409], ['status' => 'Refunded',
+    'client_id' => 205, 'amount' => '100.00', 'refund_amount' => '50.00'], 205, 10000)['cents'],
+    'half refund removes half rate commission and frozen reward');
+
 
 if ($socket !== '') {
     $edition->uninstall();
-    expect(2509, (int) Storage::table('order_snapshot')->count(), 'uninstall retains plugin records');
-    foreach (['withdrawal', 'recovery', 'refund_resolution', 'order_snapshot', 'rate_policy', 'rate', 'owner', 'staff'] as $name) {
+    expect(2511, (int) Storage::table('order_snapshot')->count(), 'uninstall retains plugin records');
+    foreach (['withdrawal', 'recovery', 'refund_resolution', 'order_snapshot', 'cycle_policy', 'rate_policy', 'rate', 'owner', 'staff'] as $name) {
         Db::execute('DROP TABLE `' . Storage::table($name)->getTable() . '`');
     }
 }

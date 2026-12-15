@@ -21,14 +21,15 @@
   new Vue({
     el: '#content', components:{comConfig,comPagination},
     data: {
-      tab: 'personal', settingsPane: 'staff', lookupSeq: {staff:0,client:0,product:0},
+      tab: 'personal', settingsPane: 'staff', lookupSeq: {staff:0,client:0,product:0,cycle:0},
       month: '',
       monthPage: 1,
-      options: {staff: [], client: [], product: []},
+      options: {staff: [], client: [], product: [], cycle: []},
       batch: {form: 'owners', client_ids: [], staff_id: '0'},
       confirmVisible: false,
       pendingAssignment: null,
       policy: {form: 'policy', product_id: '', first: '', repeat: '', renew: '', upgrade: '', confirm_days: '0'},
+      cycle: {form: 'cycle', product_id: '', cycle_name: '', scene: 'first', percentage: '0', reward: '0', enabled: '1'},
       orderColumns: [
         {colKey: 'order_id', title: '订单编号'}, {colKey: 'client_id', title: '客户编号'},
         {colKey: 'paid_at', title: '付款时间'}, {colKey: 'kind', title: '订单类型'},
@@ -122,6 +123,15 @@
             }
             break;
           }
+          case 'cycle':
+            if (!positiveId('product_id') || !value('cycle_name') || value('cycle_name').length > 120
+                || !['first', 'repeat', 'renew', 'upgrade'].includes(value('scene'))
+                || !/^[0-9]{1,3}(?:\.[0-9]{1,2})?$/.test(value('percentage'))
+                || Number(value('percentage')) > 100 || !money('reward')
+                || Number(value('reward')) > 10000 || !['0', '1'].includes(value('enabled'))) {
+              error = '请选择商品和计费周期，填写有效的比例、奖励与启用状态。';
+            }
+            break;
           case 'recovery':
             if (!positiveId('order_id') || !positiveId('staff_id') || !value('rates') || value('rates').length > 500 || value('reference').length < 10 || value('reference').length > 200) error = '请填写原订单、销售、付款时比例及至少 10 字的原始凭据。';
             break;
@@ -170,18 +180,24 @@
           } catch (_) {}
         }
       },
-      async lookup(type, keyword) {
-        if (!['staff', 'client', 'product'].includes(type)) return;
+      async lookup(type, keyword, productId) {
+        if (!['staff', 'client', 'product', 'cycle'].includes(type)) return;
         keyword = typeof keyword === 'string' ? keyword : '';
         const ticket = ++this.lookupSeq[type];
         try {
-          const found = result(await Axios.get(endpoint, {baseURL: '', params: {...params('lookup'), type, keyword}}));
+          const found = result(await Axios.get(endpoint, {baseURL: '', params: {...params('lookup'), type, keyword,
+            product_id: productId || undefined}}));
           if (ticket === this.lookupSeq[type]) this.options[type] = found || [];
         } catch (_) {
           if (ticket !== this.lookupSeq[type]) return;
           this.options[type] = [];
           this.error = '搜索失败，请检查列表权限后重试';
         }
+      },
+      loadCycleOptions() {
+        this.cycle.cycle_name = '';
+        this.options.cycle = [];
+        if (this.cycle.product_id) this.lookup('cycle', '', this.cycle.product_id);
       },
       requestAssignment(form, message) {
         if (this.busy || !this.validate(form)) return;

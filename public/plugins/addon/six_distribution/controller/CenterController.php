@@ -87,6 +87,13 @@ class CenterController extends PluginAdminBaseController
                         'upgrade' => $this->string($data, 'upgrade'),
                     ], $this->id($data, 'confirm_days', true));
                     break;
+                case 'cycle':
+                    $enabled = $this->string($data, 'enabled');
+                    if (!in_array($enabled, ['0', '1'], true)) throw new \DomainException('请选择有效的启用状态。');
+                    Staff::cyclePolicy($this->id($data, 'product_id'), $this->string($data, 'cycle_name'),
+                        $this->string($data, 'scene'), $this->string($data, 'percentage'),
+                        $this->string($data, 'reward'), $enabled === '1');
+                    break;
                 default:
                     throw new \DomainException('请从设置表单提交。');
             }
@@ -102,8 +109,11 @@ class CenterController extends PluginAdminBaseController
             }
             $type = $this->string(['type' => $this->request->get('type', '')], 'type');
             $keyword = $this->string(['keyword' => $this->request->get('keyword', '')], 'keyword');
-            if (mb_strlen($keyword) > 80 || !in_array($type, ['staff', 'client', 'product'], true)) {
+            if (mb_strlen($keyword) > 80 || !in_array($type, ['staff', 'client', 'product', 'cycle'], true)) {
                 throw new \DomainException('请选择有效的搜索条件。');
+            }
+            if ($type === 'cycle') {
+                return Staff::cycleOptions($this->id(['product_id' => $this->request->get('product_id', '')], 'product_id'));
             }
             return Staff::lookup($type, $keyword);
         });

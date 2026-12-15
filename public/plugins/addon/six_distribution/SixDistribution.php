@@ -4,6 +4,7 @@ namespace addon\six_distribution;
 
 use addon\six_distribution\service\Invitations;
 use addon\six_distribution\service\Ledger;
+use addon\six_distribution\service\SalesScope;
 use addon\six_distribution\service\Storage;
 use app\common\lib\Plugin;
 
@@ -62,5 +63,36 @@ class SixDistribution extends Plugin
         } catch (\Throwable $e) {
             error_log('[SixDistribution] Commission capture failed for native order #' . (int) ($event['id'] ?? 0));
         }
+    }
+
+    public function pluginCheckClientLimit($event)
+    {
+        return SalesScope::allowed((int) ($event['client_id'] ?? 0)) ? null
+            : ['status' => 400, 'msg' => '只能访问本人归属客户。'];
+    }
+
+    public function clientListWhereQueryAppend($event)
+    {
+        SalesScope::restrictClientQuery($event);
+    }
+
+    public function clientSearchWhereQueryAppend($event)
+    {
+        SalesScope::restrictClientQuery($event);
+    }
+
+    public function orderListWhereQueryAppend($event)
+    {
+        SalesScope::restrictQuery($event, 'o');
+    }
+
+    public function hostListWhereQueryAppend($event)
+    {
+        SalesScope::restrictQuery($event, 'h');
+    }
+
+    public function hostSearchWhereQueryAppend($event)
+    {
+        SalesScope::restrictQuery($event, 'h');
     }
 }

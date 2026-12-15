@@ -6,6 +6,22 @@ use think\facade\Db;
 
 final class Staff
 {
+    public static function cycleOptions(int $productId): array
+    {
+        if (!Db::name('product')->where('id', $productId)->value('id')) return [];
+        $rows = Db::name('host')->where('product_id', $productId)->where('billing_cycle_time', '>', 0)
+            ->field('billing_cycle_time,billing_cycle_name')->order('id', 'desc')->limit(100)->select()->toArray();
+        $options = [];
+        foreach ($rows as $row) {
+            $seconds = (int) $row['billing_cycle_time'];
+            $name = trim((string) $row['billing_cycle_name']);
+            if ($name !== '' && !isset($options[$name])) {
+                $options[$name] = ['seconds' => $seconds, 'name' => $name];
+            }
+        }
+        return array_slice(array_values($options), 0, 30);
+    }
+
     public static function lookup(string $type, string $keyword): array
     {
         $config = [
@@ -153,6 +169,34 @@ final class Staff
         });
     }
 
+    public static function cyclePolicy(int $productId, string $cycleName, string $scene, string $percent,
+        string $reward, bool $enabled): void
+    {
+        $cycleName = trim($cycleName);
+        if ($cycleName === '' || mb_strlen($cycleName) > 120
+            || !in_array($scene, ['first', 'repeat', 'renew', 'upgrade'], true)
+            || !preg_match('/^[0-9]{1,3}(?:\.[0-9]{1,2})?$/D', $percent)) {
+            throw new \DomainException('请选择商品、有效计费周期和订单场景。');
+        }
+        $basisPoints = Money::cents($percent);
+        $rewardCents = Money::cents($reward);
+        if ($basisPoints > 10000 || $rewardCents < 0 || $rewardCents > 1000000) {
+            throw new \DomainException('比例须在 0% 至 100%，每订单项奖励不超过 10000 元。');
+        }
+        Db::transaction(static function () use ($productId, $cycleName, $scene, $basisPoints, $rewardCents, $enabled): void {
+            if (!Db::name('product')->where('id', $productId)->lock(true)->value('id')) {
+                throw new \DomainException('商品不存在。');
+            }
+            $key = ['product_id' => $productId, 'cycle_name' => $cycleName, 'scene' => $scene];
+            $record = ['basis_points' => $basisPoints, 'reward_cents' => $rewardCents, 'enabled' => (int) $enabled];
+            if (Storage::table('cycle_policy')->where($key)->lock(true)->value('product_id')) {
+                Storage::table('cycle_policy')->where($key)->update($record);
+            } else {
+                Storage::table('cycle_policy')->insert($key + $record);
+            }
+        });
+    }
+
     public static function personal(int $id, string $month = '', int $page = 1): ?array
     {
         $staff = Storage::table('staff')->where('id', $id)->where('enabled', 1)->find();
@@ -181,11 +225,12 @@ final class Staff
         $owners = array_values(array_filter($owners, static fn(array $row): bool => self::clientAllowed((int) $row['client_id'])));
         $rates = Storage::table('rate')->order('product_id', 'desc')->limit(50)->select()->toArray();
         $policies = Storage::table('rate_policy')->order('product_id', 'desc')->limit(50)->select()->toArray();
+        $cycles = Storage::table('cycle_policy')->order('product_id', 'desc')->limit(100)->select()->toArray();
         $adminIds = array_unique(array_merge(array_column($staff, 'id'), array_column($owners, 'staff_id')));
         $admins = $adminIds ? Db::name('admin')->whereIn('id', $adminIds)->column('name', 'id') : [];
         $clientIds = array_column($owners, 'client_id');
         $clients = $clientIds ? Db::name('client')->whereIn('id', $clientIds)->column('username', 'id') : [];
-        $productIds = array_unique(array_merge(array_column($rates, 'product_id'), array_column($policies, 'product_id')));
+        $productIds = array_unique(array_merge(array_column($rates, 'product_id'), array_column($policies, 'product_id'), array_column($cycles, 'product_id')));
         $products = $productIds ? Db::name('product')->whereIn('id', $productIds)->column('name', 'id') : [];
         foreach ($staff as &$row) $row['name'] = $admins[$row['id']] ?? '已删除管理员';
         unset($row);
@@ -198,8 +243,13 @@ final class Staff
         unset($row);
         foreach ($policies as &$row) $row['product_name'] = $products[$row['product_id']] ?? '已删除商品';
         unset($row);
+        foreach ($cycles as &$row) {
+            $row['product_name'] = $products[$row['product_id']] ?? '已删除商品';
+            $row['key'] = $row['product_id'] . ':' . $row['cycle_name'] . ':' . $row['scene'];
+        }
+        unset($row);
         return [
-            'staff' => $staff, 'owners' => $owners, 'rates' => $rates, 'policies' => $policies,
+            'staff' => $staff, 'owners' => $owners, 'rates' => $rates, 'policies' => $policies, 'cycles' => $cycles,
         ];
     }
 

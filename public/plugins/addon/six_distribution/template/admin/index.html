@@ -44,6 +44,7 @@
         <t-radio-button value="staff">销售人员</t-radio-button>
         <t-radio-button value="owners">客户归属</t-radio-button>
         <t-radio-button value="policy">分场景提成</t-radio-button>
+        <t-radio-button value="cycle">周期与奖励</t-radio-button>
         <t-radio-button value="rate">统一提成</t-radio-button>
       </t-radio-group>
       <t-button theme="default" :loading="busy" @click="load">刷新</t-button>
@@ -99,6 +100,23 @@
       <template #first_bp="{row}">{{money(row.first_bp)}}%</template><template #repeat_bp="{row}">{{money(row.repeat_bp)}}%</template>
       <template #renew_bp="{row}">{{money(row.renew_bp)}}%</template><template #upgrade_bp="{row}">{{money(row.upgrade_bp)}}%</template>
     </t-table>
+    </div>
+    <div v-show="settingsPane==='cycle'">
+      <h4 style="margin:24px 0 12px">按计费周期提成与奖励</h4>
+      <p>按付款时宿主产品的计费周期名称匹配。奖励按每笔订单项设置，退款按剩余净额同比扣回。停用规则仅影响新付款订单。</p>
+      <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default>
+        <t-form-item label="商品"><t-select v-model="cycle.product_id" filterable @search="lookup('product', $event)" @change="loadCycleOptions"><t-option v-for="item in options.product" :key="item.id" :value="String(item.id)" :label="item.name+' (#'+item.id+')'"></t-option></t-select></t-form-item>
+        <t-form-item v-if="options.cycle.length" label="现有计费周期"><t-select v-model="cycle.cycle_name" filterable><t-option v-for="item in options.cycle" :key="item.name" :value="item.name" :label="item.name+' · '+item.seconds+' 秒'"></t-option></t-select></t-form-item>
+        <t-form-item label="计费周期名称"><t-input v-model.trim="cycle.cycle_name" placeholder="与宿主产品实际周期名称完全一致"></t-input></t-form-item>
+        <t-form-item label="订单场景"><t-select v-model="cycle.scene"><t-option value="first" label="首购"></t-option><t-option value="repeat" label="复购"></t-option><t-option value="renew" label="续费"></t-option><t-option value="upgrade" label="升级"></t-option></t-select></t-form-item>
+        <t-form-item label="提成（%）"><t-input v-model.trim="cycle.percentage" inputmode="decimal"></t-input></t-form-item>
+        <t-form-item label="每订单项奖励（元）"><t-input v-model.trim="cycle.reward" inputmode="decimal"></t-input></t-form-item>
+        <t-form-item label="状态"><t-select v-model="cycle.enabled"><t-option value="1" label="启用"></t-option><t-option value="0" label="停用"></t-option></t-select></t-form-item>
+        <t-button style="margin:16px 0 0 178px" theme="primary" :disabled="busy" @click="mutate('manage', cycle, '周期提成与奖励已保存。')">保存周期规则</t-button>
+      </t-form>
+      <t-table row-key="key" :data="data.manage.cycles" :columns="[{colKey:'product_name',title:'商品'},{colKey:'cycle_name',title:'计费周期'},{colKey:'scene',title:'订单场景'},{colKey:'basis_points',title:'提成'},{colKey:'reward_cents',title:'奖励'},{colKey:'enabled',title:'状态'}]" hover>
+        <template #basis_points="{row}">{{money(row.basis_points)}}%</template><template #reward_cents="{row}">{{money(row.reward_cents)}} 元</template><template #enabled="{row}">{{Number(row.enabled)===1?'启用':'停用'}}</template>
+      </t-table>
     </div>
   </t-tab-panel>
 
