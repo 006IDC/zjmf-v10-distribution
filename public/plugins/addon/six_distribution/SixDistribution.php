@@ -32,12 +32,16 @@ class SixDistribution extends Plugin
             throw new \RuntimeException('基础版仅支持独立安装，请先备份并使用干净的销售中心目录。');
         }
         Storage::ensureTables();
-        // V10 discovers hook methods at installation only. Preserve existing rows and enablement.
+        // V10 discovers hook methods at installation only. Preserve active hooks and plugin enablement.
         \think\facade\Db::transaction(static function () {
             $status = \think\facade\Db::name('plugin')->where('module','addon')->where('name','SixDistribution')
                 ->lock(true)->value('status');
             if ($status === null) return;
-            foreach (['clientarea_view_append', 'before_client_register', 'six_sales_owner_at_payment',
+            // Remove only our retired listener. Keep historical ledger data intact.
+            \think\facade\Db::name('plugin_hook')->where([
+                'module'=>'addon', 'plugin'=>'SixDistribution', 'name'=>'six_sales_owner_at_payment',
+            ])->delete();
+            foreach (['clientarea_view_append', 'before_client_register',
                 'plugin_check_client_limit', 'client_list_where_query_append', 'client_search_where_query_append', 'order_list_where_query_append', 'host_list_where_query_append', 'host_search_where_query_append'] as $name) {
                 $hook = ['module'=>'addon', 'plugin'=>'SixDistribution', 'name'=>$name];
                 if (!\think\facade\Db::name('plugin_hook')->where($hook)->value('id')) {
@@ -92,15 +96,6 @@ class SixDistribution extends Plugin
         } catch (\Throwable $e) {
             error_log('[SixDistribution] Registration attribution failed');
         }
-    }
-
-    public function sixSalesOwnerAtPayment($event): bool
-    {
-        $id = (int) ($event['order_id'] ?? 0);
-        if ($id < 1 || !Storage::enabled()) return false;
-        $order = \think\facade\Db::name('order')->where('id', $id)->where('status', 'Paid')
-            ->where('pay_time', '>', 0)->find();
-        return $order && Ledger::hasOwner($order);
     }
 
     public function orderPaid($event)

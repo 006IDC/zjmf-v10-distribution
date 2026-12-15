@@ -2,7 +2,6 @@
 
 namespace addon\six_distribution\service;
 
-use addon\six_distribution\SixDistribution;
 use think\facade\Db;
 
 final class Staff
@@ -219,50 +218,6 @@ final class Staff
         return $personal;
     }
 
-    // Only inspect V10's active add-ons and registered events. Never open another add-on's tables.
-    public static function referralAvailable(): bool
-    {
-        $peer = 'SixRecommend';
-        $event = 'six_referral_owner_at_payment';
-        $active = Db::name('plugin')->where('module', 'addon')->where('status', 1)
-            ->whereIn('name', [$peer, 'IdcsmartRecommend'])->column('name');
-        if (count($active) !== 1 || !in_array($peer, $active, true)) return false;
-        return (bool) Db::name('plugin_hook')->where([
-            'module' => 'addon', 'plugin' => $peer, 'name' => $event, 'status' => 1,
-        ])->value('id') && method_exists(get_plugin_class($peer, 'addon'), parse_name($event, 1));
-    }
-
-    public static function stacking(int $paidAt): array
-    {
-        // During a local upgrade the previous schema may still be active.
-        $defaults = ['exclude_discounted' => 0, 'exclude_other_owner' => 0];
-        if (Storage::installedVersion() !== SixDistribution::VERSION) return $defaults;
-        try {
-            $row = Storage::table('stack_policy')->where('effective_at', '<=', $paidAt)
-                ->order('effective_at', 'desc')->order('id', 'desc')->find();
-        } catch (\Throwable $error) {
-            // An in-flight payment can still run the old schema after file upload.
-            if (strpos($error->getMessage(), '42S02') !== false && strpos($error->getMessage(), 'stack_policy') !== false) {
-                return $defaults;
-            }
-            throw $error;
-        }
-        if (!$row) return $defaults;
-        return ['exclude_discounted' => (int) $row['exclude_discounted'],
-            'exclude_other_owner' => (int) $row['exclude_other_owner']];
-    }
-
-    public static function saveStacking(int $actor, string $discounted, string $other): void
-    {
-        if ($actor < 1 || !in_array($discounted, ['0', '1'], true) || !in_array($other, ['0', '1'], true)) {
-            throw new \DomainException('请选择有效的计提规则。');
-        }
-        Storage::table('stack_policy')->insert([
-            'exclude_discounted' => (int) $discounted, 'exclude_other_owner' => (int) $other,
-            'actor_id' => $actor, 'effective_at' => time(),
-        ]);
-    }
-
     public static function management(): array
     {
         $staff = Storage::table('staff')->field('id,enabled')->order('id', 'desc')->limit(50)->select()->toArray();
@@ -295,8 +250,6 @@ final class Staff
         unset($row);
         return [
             'staff' => $staff, 'owners' => $owners, 'rates' => $rates, 'policies' => $policies, 'cycles' => $cycles,
-            'referral_available' => self::referralAvailable(),
-            'stacking' => self::stacking(time()),
         ];
     }
 

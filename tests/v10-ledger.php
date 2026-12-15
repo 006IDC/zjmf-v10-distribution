@@ -81,7 +81,6 @@ $ddl = [
         repeat_bp integer, renew_bp integer, upgrade_bp integer, confirm_days integer)',
     'addon_six_distribution_basic_cycle_policy (product_id integer, cycle_name text, scene text,
         basis_points integer, reward_cents integer, enabled integer, primary key(product_id,cycle_name,scene))',
-    'addon_six_distribution_basic_stack_policy (id integer primary key, exclude_discounted integer, exclude_other_owner integer, actor_id integer, effective_at integer)',
     'addon_six_distribution_basic_order_snapshot (order_id integer primary key, staff_id integer, client_id integer,
         paid_at integer, amount_cents integer, items_json text, issue text)',
     'addon_six_distribution_basic_refund_resolution (order_id integer primary key, refund_hash text,
@@ -96,7 +95,7 @@ if ($socket !== '') {
     if (Db::query('SHOW TABLES')) {
         throw new RuntimeException('MySQL tests require the empty v10_public_sales_test database.');
     }
-    foreach (array_slice($ddl, 0, -10) as $table) {
+    foreach (array_slice($ddl, 0, -9) as $table) {
         $table = str_replace('integer primary key', 'bigint primary key', $table);
         Db::execute('CREATE TEMPORARY TABLE ' . $table . ' ENGINE=InnoDB');
     }
@@ -164,12 +163,11 @@ Db::name('order')->insert(['id' => 400, 'client_id' => 200, 'status' => 'Paid', 
 Db::name('order_item')->insert(['id' => 500, 'order_id' => 400, 'client_id' => 200, 'product_id' => 300,
     'host_id' => 600, 'type' => 'host', 'amount' => '100.00']);
 if ($socket !== '') {
-    $rules = Storage::table('stack_policy')->getTable();
     $cycles = Storage::table('cycle_policy')->getTable();
-    Db::execute("RENAME TABLE $rules TO stack_before_upgrade, $cycles TO cycle_before_upgrade");
+    Db::execute("RENAME TABLE $cycles TO cycle_before_upgrade");
 }
 $edition->orderPaid(['id' => 400]);
-if ($socket !== '') Db::execute("RENAME TABLE stack_before_upgrade TO $rules, cycle_before_upgrade TO $cycles");
+if ($socket !== '') Db::execute("RENAME TABLE cycle_before_upgrade TO $cycles");
 expect(1, Storage::table('order_snapshot')->count(), 'capture before local upgrade');
 
 Staff::assign(200, 102);
@@ -522,15 +520,7 @@ expect(2000, OrderFacts::current([1409 => $cycleItem], [$refund409], ['status' =
     'client_id' => 205, 'amount' => '100.00', 'refund_amount' => '50.00'], 205, 10000)['cents'],
     'half refund removes half rate commission and frozen reward');
 
-
-expect(['exclude_discounted'=>0,'exclude_other_owner'=>0], Staff::stacking(time()), 'default stacks both rewards');
-$rejected=false;
-try { Staff::saveStacking(900, 'yes', '1'); } catch (DomainException $e) { $rejected=true; }
-expect(true, $rejected, 'invalid setting rejected');
-Staff::saveStacking(900, '1', '0');
 $at = time() + 4;
-expect(1, Staff::stacking($at)['exclude_discounted'], 'rule stored');
-expect(0, Staff::stacking(1)['exclude_discounted'], 'does not reprice old payments');
 $staff = (int) Storage::table('owner')->where('client_id',205)->value('staff_id');
 $beforeRule = Ledger::statement($staff);
 Db::name('order')->insert(['id'=>411,'client_id'=>205,'status'=>'Paid','amount'=>'90.00',
@@ -540,18 +530,21 @@ foreach (['host'=>'100.00','manual'=>'-10.00'] as $type=>$amount) {
         'product_id'=>300,'host_id'=>710,'type'=>$type,'amount'=>$amount]);
 }
 Ledger::capture(411);
-Staff::saveStacking(900,'0','0');
 Ledger::capture(411);
-expect('excluded_discount',Storage::table('order_snapshot')->where('order_id',411)->value('issue'),'payment exclusion is final');
-$afterRule=Ledger::statement($staff);
-expect($beforeRule['holds'],$afterRule['holds'],'excluded order needs no manual review');
-expect($beforeRule['earned'],$afterRule['earned'],'excluded order cannot be paid on replay');
-echo "PASS merchant exclusions, legacy defaults and frozen payments\n";
+$snap = Storage::table('order_snapshot')->where('order_id',411)->find();
+expect('', $snap['issue'], 'net order payable without another addon');
+expect(9000, json_decode($snap['items_json'],true)[1411]['net'], 'use V10 net line once');
+$netItems = json_decode($snap['items_json'],true);
+expect(900, OrderFacts::current($netItems, [], Db::name('order')->where('id',411)->find(), 205, 9000)['cents'],
+    'commission based on net, using the repeat rate');
+expect(1, (int) Storage::table('order_snapshot')->where('order_id',411)->count(), 'no duplicate on replay');
+expect($beforeRule['earned'], Ledger::statement($staff)['earned'], 'two-day hold still applies');
+echo "PASS independent net amount and payment replay\n";
 
 if ($socket !== '') {
     $edition->uninstall();
     expect(2512, (int) Storage::table('order_snapshot')->count(), 'uninstall retains plugin records');
-    foreach (['withdrawal', 'recovery', 'refund_resolution', 'order_snapshot', 'stack_policy', 'cycle_policy', 'rate_policy', 'rate', 'owner', 'staff'] as $name) {
+    foreach (['withdrawal', 'recovery', 'refund_resolution', 'order_snapshot', 'cycle_policy', 'rate_policy', 'rate', 'owner', 'staff'] as $name) {
         Db::execute('DROP TABLE `' . Storage::table($name)->getTable() . '`');
     }
 }

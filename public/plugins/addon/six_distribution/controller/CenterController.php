@@ -87,13 +87,6 @@ class CenterController extends PluginAdminBaseController
                         'upgrade' => $this->string($data, 'upgrade'),
                     ], $this->id($data, 'confirm_days', true));
                     break;
-                case 'stacking':
-                    // Ignore stale forms after disable. A newly enabled peer may not be in this form yet.
-                    $other = array_key_exists('exclude_other_owner', $data) && Staff::referralAvailable()
-                        ? $this->string($data, 'exclude_other_owner')
-                        : (string) Staff::stacking(time())['exclude_other_owner'];
-                    Staff::saveStacking((int) get_admin_id(), $this->string($data, 'exclude_discounted'), $other);
-                    break;
                 case 'cycle':
                     $enabled = $this->string($data, 'enabled');
                     if (!in_array($enabled, ['0', '1'], true)) throw new \DomainException('请选择有效的启用状态。');

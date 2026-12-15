@@ -47,26 +47,8 @@
         <t-radio-button value="policy">分场景提成</t-radio-button>
         <t-radio-button value="cycle">周期与奖励</t-radio-button>
         <t-radio-button value="rate">统一提成</t-radio-button>
-        <t-radio-button value="stacking">叠加规则</t-radio-button>
       </t-radio-group>
       <t-button theme="default" :loading="busy" @click="load">刷新</t-button>
-    </div>
-    <div v-show="settingsPane==='stacking'" style="max-width:800px;margin-top:20px">
-      <t-alert message="只影响今后付款的订单。整单不计提成时，固定奖励也不发放。客户折扣、销售归属和历史账单不变。"></t-alert>
-      <t-form label-width="0" style="margin-top:22px" prevent-submit-default>
-        <t-form-item>
-          <t-checkbox class="six-exclude-discounted" v-model="stacking.discounted" :disabled="busy">优惠订单不计销售提成</t-checkbox>
-        </t-form-item>
-        <p style="margin:-10px 0 20px;color:#606266">包括账单中的负数减免和能识别的续费折扣。仅用余额付款不算优惠。</p>
-        <details v-if="stacking.referralAvailable" class="six-optional" style="margin:0 0 20px">
-          <summary style="cursor:pointer;color:#0052d9">可选联动 · 推介计划{{ stacking.other ? '（已勾选）' : '' }}</summary>
-          <t-form-item style="margin:14px 0 8px">
-            <t-checkbox class="six-exclude-other-owner" v-model="stacking.other" :disabled="busy">已有推介归属不计销售提成</t-checkbox>
-          </t-form-item>
-          <p style="color:#606266">按付款时的推介归属判断，即使推介人未获奖励也生效。双方都排除时，双归属订单两边都不计佣。停用推介计划后暂停此规则，重新启用后沿用原设置。</p>
-        </details>
-        <t-button theme="primary" :disabled="busy" @click="saveStacking">保存叠加规则</t-button>
-      </t-form>
     </div>
     <div v-show="settingsPane==='staff'">
     <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default ref="staffForm">
