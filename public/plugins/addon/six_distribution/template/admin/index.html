@@ -4,9 +4,11 @@
   <t-alert v-if="message" theme="success" :message="message" close @close="message=''"></t-alert>
   <t-button v-if="!data" theme="default" :loading="busy" @click="load">重新读取</t-button>
   <t-tabs v-if="data" v-model="tab">
-    <template #action><t-button theme="default" variant="text" :loading="busy" @click="load">刷新</t-button></template>
   <t-tab-panel v-if="data.personal" value="personal" label="我的销售">
-    <t-form style="margin:24px 0;max-width:680px" label-width="112px"><t-form-item label="我的邀请链接"><t-input :value="invite" readonly></t-input></t-form-item></t-form>
+    <div class="common-header top" style="gap:12px;flex-wrap:wrap">
+      <t-space align="center"><span>我的邀请链接</span><t-input style="width:360px" :value="invite" readonly></t-input></t-space>
+      <t-button theme="default" :loading="busy" @click="load">刷新</t-button>
+    </div>
     <p>我的客户编号 <span>{{ data.personal.customers.join('、') || '暂无' }}</span></p>
     <p>当前佣金 {{ money(data.personal.statement.earned) }}，扣除已申请与已打款后的余额 {{ money(data.personal.statement.available) }}</p>
     <p v-if="data.personal.statement.holds" role="status">有 {{ data.personal.statement.holds }} 笔订单待核对；待核金额未计入可提现余额。</p>
@@ -33,6 +35,7 @@
   </t-tab-panel>
 
   <t-tab-panel v-if="data.manage" value="manage" label="销售设置">
+    <div class="common-header top"><span>员工、客户归属与商品提成</span><t-button theme="default" :loading="busy" @click="load">刷新</t-button></div>
     <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default ref="staffForm">
       <t-form-item label="V10 管理员编号"><t-input v-model.trim="staff.staff_id" inputmode="numeric"></t-input></t-form-item>
       <t-form-item label="销售状态"><t-select v-model="staff.enabled"><t-option value="1" label="启用"></t-option><t-option value="0" label="停用"></t-option></t-select></t-form-item>
@@ -59,6 +62,7 @@
   </t-tab-panel>
 
   <t-tab-panel v-if="data.review" value="review" label="提现审核">
+    <div class="common-header top"><span>提现与打款记录</span><t-button theme="default" :loading="busy" @click="load">刷新</t-button></div>
     <t-alert style="margin:16px 0" message="请在外部实际打款后再登记凭证。登记只更新这笔申请的状态。"></t-alert>
     <t-form label-width="178px"><t-form-item label="待处理状态"><t-select style="width:160px" v-model="reviewState" @change="selectReviewState" :disabled="busy">
         <t-option value="pending" label="待审核"></t-option><t-option value="approved" label="待打款"></t-option>
@@ -90,6 +94,7 @@
     <div class="bottom-box"><com-pagination v-if="data.review.closed_total" :total="Number(data.review.closed_total)" :page="closedPage" :limit="50" :page-size-options="[50]" @page-change="closedTurn"></com-pagination></div>
   </t-tab-panel>
   <t-tab-panel v-if="data.review" value="evidence" label="提成补证与退款">
+    <div class="common-header top"><span>原订单核对</span><t-button theme="default" :loading="busy" @click="load">刷新</t-button></div>
     <t-divider align="left">付款事件漏记补证</t-divider>
     <p>处理插件启用期间漏记的付款，或订单明细补齐后仍显示“订单项与订单金额待核对”的订单。须从付款时的原始记录核实销售归属和每个商品的当时比例；已冻结订单还须与原销售、客户、付款时间及总额一致。当前销售设置不能作为历史凭据。无原始凭据时不要提交，保持待核。</p>
     <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default ref="recoveryForm">
