@@ -5,6 +5,13 @@ const html = fs.readFileSync('public/plugins/addon/six_distribution/template/adm
 const source = fs.readFileSync('public/plugins/addon/six_distribution/template/admin/assets/sales.js', 'utf8');
 assert.equal(/<form\b|<input\b|<select\b|sales\.css/.test(html), false);
 for (const tag of ['t-form', 't-form-item', 't-input', 't-select', 't-table', 'com-pagination']) assert.ok(html.includes('<' + tag));
+let formDepth = 0;
+for (const [tag] of html.matchAll(/<\/?t-form(?:-item)?(?=[\s>])/g)) {
+  if (tag === '<t-form') formDepth++;
+  if (tag === '</t-form') formDepth--;
+  if (tag === '<t-form-item') assert.ok(formDepth > 0, 'TDesign requires a parent form');
+}
+assert.equal(formDepth, 0);
 let app;
 vm.runInNewContext(source, {
   window: {location: {pathname: '/admin/plugin'}},

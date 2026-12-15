@@ -11,7 +11,7 @@
     </div>
     <p>我的客户编号 <span>{{ data.personal.customers.join('、') || '暂无' }}</span></p>
     <p>累计佣金 {{ money(data.personal.statement.earned) }}，扣除已申请与已打款后的余额 {{ money(data.personal.statement.available) }}</p>
-    <t-form-item label="订单月份"><t-select v-model="month" style="width:180px" @change="changeMonth"><t-option value="" label="全部月份"></t-option><t-option v-for="item in months" :key="item" :value="item" :label="item"></t-option></t-select></t-form-item>
+    <t-space align="center" style="margin:16px 0"><span>订单月份</span><t-select v-model="month" style="width:180px" @change="changeMonth"><t-option value="" label="全部月份"></t-option><t-option v-for="item in months" :key="item" :value="item" :label="item"></t-option></t-select></t-space>
     <p>本范围订单 {{ data.personal.statement.month_orders }} 笔，提成 {{ money(data.personal.statement.month_earned) }}，待核或确认中 {{ data.personal.statement.month_holds }} 笔。</p>
     <p v-if="data.personal.statement.holds" role="status">有 {{ data.personal.statement.holds }} 笔订单待核对；待核金额未计入可提现余额。</p>
     <div style="overflow:auto;margin:12px 0">
@@ -39,7 +39,16 @@
   </t-tab-panel>
 
   <t-tab-panel v-if="data.manage" value="manage" label="销售设置">
-    <div class="common-header top"><span>员工、客户归属与商品提成</span><t-button theme="default" :loading="busy" @click="load">刷新</t-button></div>
+    <div class="common-header top" style="margin:16px 0">
+      <t-radio-group v-model="settingsPane" variant="default-filled">
+        <t-radio-button value="staff">销售人员</t-radio-button>
+        <t-radio-button value="owners">客户归属</t-radio-button>
+        <t-radio-button value="policy">分场景提成</t-radio-button>
+        <t-radio-button value="rate">统一提成</t-radio-button>
+      </t-radio-group>
+      <t-button theme="default" :loading="busy" @click="load">刷新</t-button>
+    </div>
+    <div v-show="settingsPane==='staff'">
     <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default ref="staffForm">
       <t-form-item label="销售管理员"><t-select v-model="staff.staff_id" filterable @search="lookup('staff', $event)" placeholder="搜索管理员名称或编号"><t-option v-for="item in options.staff" :key="item.id" :value="String(item.id)" :label="item.name+' (#'+item.id+')'"></t-option></t-select></t-form-item>
       <t-form-item label="销售状态"><t-select v-model="staff.enabled"><t-option value="1" label="启用"></t-option><t-option value="0" label="停用"></t-option></t-select></t-form-item>
@@ -48,6 +57,8 @@
     <p>已配置员工（最多显示 50 位）</p>
     <t-table row-key="id" :data="data.manage.staff" :columns="[{colKey:'name',title:'销售员工'},{colKey:'id',title:'管理员编号'},{colKey:'enabled',title:'销售状态'}]" hover><template #enabled="{row}">{{Number(row.enabled)===1?'启用':'停用'}}</template></t-table>
 
+    </div>
+    <div v-show="settingsPane==='owners'">
     <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default ref="ownerForm">
       <t-form-item label="客户"><t-select v-model="owner.client_id" filterable @search="lookup('client', $event)" placeholder="搜索客户名称或编号"><t-option v-for="item in options.client" :key="item.id" :value="String(item.id)" :label="item.name+' (#'+item.id+')'"></t-option></t-select></t-form-item>
       <t-form-item label="分配给销售"><t-select v-model="owner.staff_id" filterable @search="lookup('staff', $event)"><t-option value="0" label="解除归属"></t-option><t-option v-for="item in options.staff" :key="item.id" :value="String(item.id)" :label="item.name+' (#'+item.id+')'"></t-option></t-select></t-form-item>
@@ -61,6 +72,9 @@
     <p>已配置归属（最多显示 50 位）</p>
     <t-table row-key="client_id" :data="data.manage.owners" :columns="[{colKey:'client_name',title:'客户'},{colKey:'client_id',title:'客户编号'},{colKey:'staff_name',title:'销售员工'},{colKey:'staff_id',title:'销售编号'}]" hover></t-table>
 
+    </div>
+    <div v-show="settingsPane==='rate'">
+    <t-alert message="同一商品已配置分场景提成时，优先使用分场景比例。"></t-alert>
     <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default ref="rateForm">
       <t-form-item label="商品"><t-select v-model="rate.product_id" filterable @search="lookup('product', $event)" placeholder="搜索商品名称或编号"><t-option v-for="item in options.product" :key="item.id" :value="String(item.id)" :label="item.name+' (#'+item.id+')'"></t-option></t-select></t-form-item>
       <t-form-item label="商品提成（%）"><t-input v-model.trim="rate.percentage" inputmode="decimal"></t-input></t-form-item>
@@ -68,6 +82,8 @@
     </t-form>
     <p>已配置商品（最多显示 50 项）</p>
     <t-table row-key="product_id" :data="data.manage.rates" :columns="[{colKey:'product_name',title:'商品'},{colKey:'product_id',title:'商品编号'},{colKey:'basis_points',title:'商品提成'}]" hover><template #basis_points="{row}">{{money(row.basis_points)}}%</template></t-table>
+    </div>
+    <div v-show="settingsPane==='policy'">
     <h4 style="margin:24px 0 12px">分场景提成与确认期</h4>
     <p>首购和复购按付款前同一客户、同一商品的原生已付新购订单判定。确认期从付款日起算，期间提成暂不可提现。已付款订单的比例随订单快照冻结。</p>
     <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default>
@@ -83,6 +99,7 @@
       <template #first_bp="{row}">{{money(row.first_bp)}}%</template><template #repeat_bp="{row}">{{money(row.repeat_bp)}}%</template>
       <template #renew_bp="{row}">{{money(row.renew_bp)}}%</template><template #upgrade_bp="{row}">{{money(row.upgrade_bp)}}%</template>
     </t-table>
+    </div>
   </t-tab-panel>
 
   <t-tab-panel v-if="data.review" value="review" label="提现审核">

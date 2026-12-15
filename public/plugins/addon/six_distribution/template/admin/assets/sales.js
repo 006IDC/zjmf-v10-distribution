@@ -21,7 +21,7 @@
   new Vue({
     el: '#content', components:{comConfig,comPagination},
     data: {
-      tab: 'personal',
+      tab: 'personal', settingsPane: 'staff', lookupSeq: {staff:0,client:0,product:0},
       month: '',
       monthPage: 1,
       options: {staff: [], client: [], product: []},
@@ -173,8 +173,15 @@
       async lookup(type, keyword) {
         if (!['staff', 'client', 'product'].includes(type)) return;
         keyword = typeof keyword === 'string' ? keyword : '';
-        const found = result(await Axios.get(endpoint, {baseURL: '', params: {...params('lookup'), type, keyword: keyword || ''}}));
-        this.options[type] = found || [];
+        const ticket = ++this.lookupSeq[type];
+        try {
+          const found = result(await Axios.get(endpoint, {baseURL: '', params: {...params('lookup'), type, keyword}}));
+          if (ticket === this.lookupSeq[type]) this.options[type] = found || [];
+        } catch (_) {
+          if (ticket !== this.lookupSeq[type]) return;
+          this.options[type] = [];
+          this.error = '搜索失败，请检查列表权限后重试';
+        }
       },
       requestAssignment(form, message) {
         if (this.busy || !this.validate(form)) return;
