@@ -32,6 +32,18 @@ class SixDistribution extends Plugin
             throw new \RuntimeException('基础版仅支持独立安装，请先备份并使用干净的销售中心目录。');
         }
         Storage::ensureTables();
+        // V10 discovers hook methods at installation only. Preserve existing rows and enablement.
+        \think\facade\Db::transaction(static function () {
+            $status = \think\facade\Db::name('plugin')->where('module','addon')->where('name','SixDistribution')
+                ->lock(true)->value('status');
+            if ($status === null) return;
+            foreach (['clientarea_view_append', 'before_client_register'] as $name) {
+                $hook = ['module'=>'addon', 'plugin'=>'SixDistribution', 'name'=>$name];
+                if (!\think\facade\Db::name('plugin_hook')->where($hook)->value('id')) {
+                    \think\facade\Db::name('plugin_hook')->insert($hook + ['status'=>(int)$status]);
+                }
+            }
+        });
         return true;
     }
 
@@ -43,11 +55,34 @@ class SixDistribution extends Plugin
         return true;
     }
 
+    public function clientareaViewAppend($event)
+    {
+        if (($event['page_type'] ?? '') !== 'clientarea_index' || ($event['view_html'] ?? '') !== 'regist'
+            || ($event['public_themes'] ?? '') !== 'pc/default') return [];
+        try {
+            if (!Storage::enabled()) return [];
+            return ['body'=>'<script defer src="/plugins/addon/six_distribution/template/registration.js?v='.self::VERSION.'"></script>'];
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    public function beforeClientRegister($event)
+    {
+        $code = $event['customfield']['sale_number'] ?? '';
+        if ($code === '') return;
+        try {
+            if (Storage::enabled()) return Invitations::validateCode($code);
+        } catch (\Throwable $e) {
+            return ['status'=>400, 'msg'=>'暂时无法验证销售邀请码，请稍后重试或取消勾选。'];
+        }
+    }
+
     public function afterClientRegister($event)
     {
         try {
             if (Storage::enabled()) {
-                Invitations::bindNewClient((int) ($event['id'] ?? 0));
+                Invitations::bindNewClient((int) ($event['id'] ?? 0), $event['customfield']['sale_number'] ?? '');
             }
         } catch (\Throwable $e) {
             error_log('[SixDistribution] Registration attribution failed');

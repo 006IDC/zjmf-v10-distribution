@@ -130,8 +130,16 @@ Db::name('plugin')->insert(['id' => 1, 'name' => 'SixDistribution', 'module' => 
 expect(true, Storage::enabled(), 'basic edition enabled');
 Db::name('plugin')->insert(['id' => 2, 'name' => 'IdcsmartSale', 'module' => 'addon', 'status' => 1, 'version' => '9.9.9']);
 expect(false, Storage::enabled(), 'official sales provider suppresses basic edition');
+$view = ['page_type'=>'clientarea_index','view_html'=>'regist','public_themes'=>'pc/default'];
+$provider = (new ReflectionClass(SixDistribution::class))->newInstanceWithoutConstructor();
+expect([], $provider->clientareaViewAppend($view), 'official sale keeps its registration controls');
+expect(null, $provider->beforeClientRegister(['customfield'=>['sale_number'=>'native']]), 'official sale accepts its own code');
 Db::name('plugin')->where('id', 2)->update(['status' => 0]);
 expect(true, Storage::enabled(), 'basic edition resumes after official provider disabled');
+expect(true, isset($provider->clientareaViewAppend($view)['body']), 'stock registration script');
+foreach (['public_themes'=>'mobile/default','page_type'=>'clientarea_plugin','view_html'=>'login'] as $field=>$other) {
+    expect([], $provider->clientareaViewAppend([$field=>$other]+$view), 'skip unrelated page '.$other);
+}
 
 $edition = (new ReflectionClass(SixDistribution::class))->newInstanceWithoutConstructor();
 foreach (['0.9.9' => false, '1.0.0' => true, '1.0.1' => false, '3.0.0' => false, '3.0.1' => false, '3.0.11' => false] as $version => $compatible) {
@@ -167,8 +175,24 @@ $cookies = app('cookie')->getCookie();
 $token = $cookies['six_distribution_basic_invite'][0];
 Db::name('client')->insertAll([['id' => 201, 'username' => '客户乙', 'create_time' => time()], ['id' => 202, 'username' => '客户丙', 'create_time' => time()]]);
 request()->withCookie(['six_distribution_basic_invite' => $token]);
+$secondCode = Storage::table('staff')->where('id', 102)->value('invite_code');
+$reg = static function ($value) { return ['customfield'=>['sale_number'=>$value]]; };
+expect(null, $edition->beforeClientRegister([]), 'ordinary registration is optional');
+expect(null, $edition->beforeClientRegister($reg($code)), 'matching token accepted');
+expect(400, $edition->beforeClientRegister($reg($secondCode))['status'], 'conflicting sales link rejected');
+expect(400, $edition->beforeClientRegister($reg(['invalid']))['status'], 'malformed code rejected');
+expect(400, $edition->beforeClientRegister($reg('101'))['status'], 'staff ID is not an invitation');
 $edition->afterClientRegister(['id' => 201]);
 expect(101, (int) Storage::table('owner')->where('client_id', 201)->value('staff_id'), 'valid link binds the new native client');
+request()->withCookie([]);
+$edition->afterClientRegister(['id'=>201] + $reg($secondCode));
+expect(101, (int)Storage::table('owner')->where('client_id',201)->value('staff_id'), 'existing owner never overwritten');
+$edition->afterClientRegister(['id'=>202] + $reg($secondCode));
+expect(102, (int)Storage::table('owner')->where('client_id',202)->value('staff_id'), 'manual code assigns enabled staff');
+Storage::table('owner')->where('client_id',202)->delete();
+Staff::setStatus(102,false);
+expect(400, $edition->beforeClientRegister($reg($secondCode))['status'], 'disabled code rejected');
+Staff::setStatus(102,true);
 request()->withCookie(['six_distribution_basic_invite' => $token . '0']);
 $edition->afterClientRegister(['id' => 202]);
 expect(0, (int) Storage::table('owner')->where('client_id', 202)->value('staff_id'), 'cookie signature rejects forged invitation');

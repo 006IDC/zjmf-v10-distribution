@@ -7,6 +7,7 @@
   <t-tab-panel v-if="data.personal" value="personal" label="我的销售">
     <div class="common-header top" style="gap:12px;flex-wrap:wrap">
       <t-space align="center"><span>我的邀请链接</span><t-input style="width:360px" :value="invite" readonly></t-input></t-space>
+      <t-space align="center"><span>销售邀请码</span><t-input style="width:300px" :value="data.personal.invite.split('/').pop()" readonly></t-input></t-space>
       <t-button theme="default" :loading="busy" @click="load">刷新</t-button>
     </div>
     <p>我的客户编号 <span>{{ data.personal.customers.join('、') || '暂无' }}</span></p>

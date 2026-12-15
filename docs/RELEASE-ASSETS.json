@@ -2,9 +2,9 @@
   "version": "v1.0.0",
   "installer": "six_distribution-1.0.0.zip",
   "prerelease": false,
-  "runtime_members": 17,
+  "runtime_members": 18,
   "install_directory": "public/plugins/addon/six_distribution",
   "extract_to": "public/plugins/",
   "checksum_file": "SHA256SUMS.txt",
-  "archive_time_utc": "2026-12-15T12:00:00Z"
+  "archive_time_utc": "2026-12-15T16:57:00Z"
 }

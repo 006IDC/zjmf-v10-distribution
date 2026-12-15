@@ -127,7 +127,7 @@ namespace {
     $names = array_map(static function (\ReflectionMethod $method): string {
         return $method->getName();
     }, (new \ReflectionClass(SixDistribution::class))->getMethods(\ReflectionMethod::IS_PUBLIC));
-    same(['install', 'upgrade', 'uninstall', 'afterClientRegister', 'orderPaid', 'pluginCheckClientLimit', 'clientListWhereQueryAppend', 'clientSearchWhereQueryAppend', 'orderListWhereQueryAppend', 'hostListWhereQueryAppend', 'hostSearchWhereQueryAppend'], $names, 'only lifecycle and documented hook methods are registered');
+    same(['install', 'upgrade', 'uninstall', 'clientareaViewAppend', 'beforeClientRegister', 'afterClientRegister', 'orderPaid', 'pluginCheckClientLimit', 'clientListWhereQueryAppend', 'clientSearchWhereQueryAppend', 'orderListWhereQueryAppend', 'hostListWhereQueryAppend', 'hostSearchWhereQueryAppend'], $names, 'only lifecycle and documented hook methods are registered');
 
     echo "Passed {$checks} synthetic assertions.\n";
 }
