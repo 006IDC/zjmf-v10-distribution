@@ -1,0 +1,21 @@
+.sales-basic { max-width: 72rem; margin: 1rem auto; padding: 0 1rem; }
+.sales-basic[v-cloak] { display: none; }
+.sales-basic > header, .sales-form { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+.sales-basic > header { justify-content: space-between; }
+.sales-basic > section { padding: 1rem 0; border-top: 1px solid #d8dee4; }
+.sales-basic h1 { font-size: 1.45rem; }
+.sales-basic h2 { font-size: 1.2rem; margin: .2rem 0 .75rem; }
+.sales-basic label { display: inline-flex; align-items: flex-start; flex-direction: column; gap: .25rem; }
+.sales-basic input, .sales-basic select, .sales-basic button { font: inherit; padding: .35rem .5rem; }
+.sales-basic input[readonly] { width: min(28rem, 75vw); box-sizing: border-box; }
+.sales-basic button { cursor: pointer; }
+.sales-basic button:disabled { cursor: default; opacity: .6; }
+.sales-basic :is(input, select, button):focus-visible { outline: 2px solid #165dba; outline-offset: 2px; }
+.sales-basic .sales-form { margin: .8rem 0; align-items: flex-end; }
+.sales-basic .sales-table { overflow: auto; margin: .7rem 0; }
+.sales-basic .sales-pages { display: flex; align-items: center; gap: .7rem; margin: .5rem 0 1rem; }
+.sales-basic table { width: 100%; border-collapse: collapse; text-align: left; }
+.sales-basic caption { text-align: left; font-weight: 600; padding: .4rem 0; }
+.sales-basic th, .sales-basic td { padding: .5rem; border-bottom: 1px solid #d8dee4; overflow-wrap: anywhere; }
+.sales-basic li { display: inline-block; margin: 0 .8rem .35rem 0; }
+.sales-basic .sales-error { color: #a4251c; }

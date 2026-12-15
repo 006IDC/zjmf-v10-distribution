@@ -1,0 +1,157 @@
+<link rel="stylesheet" href="/plugins/addon/six_distribution/template/admin/assets/sales.css?v=1.0.0">
+<main id="six-distribution-basic" class="sales-basic" v-cloak>
+  <header>
+    <h1>销售中心基础版</h1>
+    <button type="button" @click="load" :disabled="busy">刷新</button>
+  </header>
+  <p v-if="busy" role="status">正在处理…</p>
+  <p v-if="error" class="sales-error" role="alert">{{ error }}</p>
+  <p v-if="message" role="status">{{ message }}</p>
+
+  <section v-if="data && data.personal">
+    <h2>我的销售</h2>
+    <label>我的邀请链接
+      <input :value="invite" readonly @focus="$event.target.select()">
+    </label>
+    <p>我的客户编号 <span>{{ data.personal.customers.join('、') || '暂无' }}</span></p>
+    <p>当前佣金 {{ money(data.personal.statement.earned) }}，扣除已申请与已打款后的余额 {{ money(data.personal.statement.available) }}</p>
+    <p v-if="data.personal.statement.holds" role="status">有 {{ data.personal.statement.holds }} 笔订单待核对；待核金额未计入可提现余额。</p>
+    <div class="sales-table">
+      <table>
+        <caption>最近 30 笔提成订单</caption>
+        <thead><tr><th scope="col">订单编号</th><th scope="col">客户编号</th><th scope="col">当前佣金</th><th scope="col">核对状态</th></tr></thead>
+        <tbody>
+          <tr v-for="row in data.personal.statement.orders" :key="row.order_id">
+            <td>{{ row.order_id }}</td><td>{{ row.client_id }}</td><td>{{ money(row.cents) }}</td><td>{{ orders[row.issue] || '可结算' }}</td>
+          </tr>
+          <tr v-if="!data.personal.statement.orders.length"><td colspan="4">暂无提成订单</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <form class="sales-form" @submit.prevent="sendWithdrawal">
+      <label>提现金额<input v-model.trim="withdrawal.amount" inputmode="decimal" maxlength="15" required></label>
+      <label>线下收款档案编号<input v-model.trim="withdrawal.account" pattern="[A-Za-z0-9_\-]{1,64}" maxlength="64" autocomplete="off" required></label>
+      <button type="submit" :disabled="busy || data.personal.statement.available <= 0">申请提现</button>
+    </form>
+    <div class="sales-table">
+      <table>
+        <caption>最近 30 笔提现</caption>
+        <thead><tr><th scope="col">编号</th><th scope="col">金额</th><th scope="col">状态</th><th scope="col">打款凭证</th></tr></thead>
+        <tbody>
+          <tr v-for="row in data.personal.requests" :key="row.id">
+            <td>{{ row.id }}</td><td>{{ money(row.amount_cents) }}</td><td>{{ states[row.state] }}</td><td>{{ row.reference }}</td>
+          </tr>
+          <tr v-if="!data.personal.requests.length"><td colspan="4">暂无提现申请</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section v-if="data && data.manage">
+    <h2>销售设置</h2>
+    <form class="sales-form" @submit.prevent="mutate('manage', staff, '员工设置已保存。')">
+      <label>V10 管理员编号<input v-model.trim="staff.staff_id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+      <label>销售状态<select v-model="staff.enabled"><option value="1">启用</option><option value="0">停用</option></select></label>
+      <button type="submit" :disabled="busy">保存员工</button>
+    </form>
+    <p>已配置员工（最多显示 50 位）</p>
+    <ul>
+      <li v-for="row in data.manage.staff" :key="row.id">#{{ row.id }} · {{ Number(row.enabled) === 1 ? '启用' : '停用' }}</li>
+      <li v-if="!data.manage.staff.length">暂无员工</li>
+    </ul>
+
+    <form class="sales-form" @submit.prevent="mutate('manage', owner, '客户归属已保存。')">
+      <label>V10 客户编号<input v-model.trim="owner.client_id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+      <label>销售编号（0 解除归属）<input v-model.trim="owner.staff_id" inputmode="numeric" pattern="0|[1-9][0-9]*" required></label>
+      <button type="submit" :disabled="busy">保存归属</button>
+    </form>
+    <p>已配置归属（最多显示 50 位）</p>
+    <ul>
+      <li v-for="row in data.manage.owners" :key="row.client_id">客户 #{{ row.client_id }} · 员工 #{{ row.staff_id }}</li>
+      <li v-if="!data.manage.owners.length">暂无归属</li>
+    </ul>
+
+    <form class="sales-form" @submit.prevent="mutate('manage', rate, '商品提成比例已保存。')">
+      <label>V10 商品编号<input v-model.trim="rate.product_id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+      <label>商品提成（%）<input v-model.trim="rate.percentage" inputmode="decimal" pattern="[0-9]{1,3}(\.[0-9]{1,2})?" required></label>
+      <button type="submit" :disabled="busy">保存提成</button>
+    </form>
+    <p>已配置商品（最多显示 50 项）</p>
+    <ul>
+      <li v-for="row in data.manage.rates" :key="row.product_id">商品 #{{ row.product_id }} · {{ money(row.basis_points) }}%</li>
+      <li v-if="!data.manage.rates.length">暂无商品配置</li>
+    </ul>
+  </section>
+
+  <section v-if="data && data.review">
+    <h2>提现审核</h2>
+    <h3>付款事件漏记补证</h3>
+    <p>处理插件启用期间漏记的付款，或订单明细补齐后仍显示“订单项与订单金额待核对”的订单。须从付款时的原始记录核实销售归属和每个商品的当时比例；已冻结订单还须与原销售、客户、付款时间及总额一致。当前销售设置不能作为历史凭据。无原始凭据时不要提交，保持待核。</p>
+    <form class="sales-form" @submit.prevent="mutate('review', recovery, '漏记订单已按原始凭据补记。')">
+      <label>原生订单编号<input v-model.trim="recovery.order_id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+      <label>付款时销售编号<input v-model.trim="recovery.staff_id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+      <label>付款时商品比例（例：300:25.00,301:10.00）<input v-model.trim="recovery.rates" maxlength="500" required></label>
+      <label>原始日志及归属/比例凭据<input v-model.trim="recovery.reference" minlength="10" maxlength="200" required></label>
+      <button type="submit" :disabled="busy">核对并补记</button>
+    </form>
+    <h3>产品周期退款核对</h3>
+    <p>先在 V10 核对原生退款、原订单和服务期，再填写该订单退款后的提成及核对依据。退款仍在途或账目不一致时系统会继续待核；原生退款变化后原核定自动失效。</p>
+    <form class="sales-form" @submit.prevent="mutate('review', refundReview, '产品退款已核对。')">
+      <label>原提成订单编号<input v-model.trim="refundReview.order_id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+      <label>退款后提成金额<input v-model.trim="refundReview.commission" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" required></label>
+      <label>原生退款核对依据<input v-model.trim="refundReview.reference" minlength="10" maxlength="200" required></label>
+      <button type="submit" :disabled="busy">记录核定</button>
+    </form>
+    <p>请在外部实际打款后，再登记凭证。登记只更新这笔申请的状态。</p>
+    <label>待处理状态
+      <select v-model="reviewState" @change="selectReviewState" :disabled="busy">
+        <option value="pending">待审核</option><option value="approved">待打款</option>
+      </select>
+    </label>
+    <div class="sales-table">
+      <table>
+        <caption>{{ states[data.review.state] }}申请（共 {{ data.review.total }} 笔，每页 50 笔）</caption>
+        <thead><tr><th scope="col">编号</th><th scope="col">员工</th><th scope="col">金额</th><th scope="col">收款档案编号</th><th scope="col">状态</th></tr></thead>
+        <tbody>
+          <tr v-for="row in data.review.open" :key="row.id">
+            <td>{{ row.id }}</td><td><button type="button" :disabled="busy" @click="checkEmployee(row.staff_id)">{{ row.staff_id }} · 核对收益</button></td><td>{{ money(row.amount_cents) }}</td><td>{{ row.account }}</td><td>{{ states[row.state] }}</td>
+          </tr>
+          <tr v-if="!data.review.open.length"><td colspan="5">暂无待处理申请</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <nav class="sales-pages" aria-label="待处理申请分页">
+      <button type="button" :disabled="busy || reviewPage <= 1" @click="reviewTurn(reviewPage - 1)">上一页</button>
+      <span>第 {{ data.review.page }} / {{ data.review.pages }} 页</span>
+      <button type="button" :disabled="busy || reviewPage >= data.review.pages" @click="reviewTurn(reviewPage + 1)">下一页</button>
+    </nav>
+    <p v-if="data.review.balance" role="status">员工 #{{ data.review.balance.employee }} · 当前佣金 {{ money(data.review.balance.earned) }} · 扣除已申请与已打款后的余额 {{ money(data.review.balance.available) }} · {{ data.review.balance.holds }} 笔待核对</p>
+    <form class="sales-form" @submit.prevent="mutate('review', decision, '提现状态已更新。')">
+      <label>申请编号<input v-model.trim="decision.id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+      <label>审核操作<select v-model="decision.state"><option value="approved">批准</option><option value="rejected">拒绝</option><option value="paid">登记已打款</option></select></label>
+      <label v-if="decision.state === 'paid'">打款凭证<input v-model.trim="decision.reference" maxlength="120" required></label>
+      <button type="submit" :disabled="busy">确认</button>
+    </form>
+    <div class="sales-table">
+      <table>
+        <caption>已处理申请（共 {{ data.review.closed_total }} 笔，每页 50 笔）</caption>
+        <thead><tr><th scope="col">编号</th><th scope="col">员工</th><th scope="col">金额</th><th scope="col">状态</th><th scope="col">凭证</th></tr></thead>
+        <tbody>
+          <tr v-for="row in data.review.closed" :key="row.id">
+            <td>{{ row.id }}</td><td>{{ row.staff_id }}</td><td>{{ money(row.amount_cents) }}</td><td>{{ states[row.state] }}</td><td>{{ row.reference }}</td>
+          </tr>
+          <tr v-if="!data.review.closed.length"><td colspan="5">暂无已处理申请</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <nav class="sales-pages" aria-label="已处理申请分页">
+      <button type="button" :disabled="busy || closedPage <= 1" @click="closedTurn(closedPage - 1)">上一页</button>
+      <span>第 {{ data.review.closed_page }} / {{ data.review.closed_pages }} 页</span>
+      <button type="button" :disabled="busy || closedPage >= data.review.closed_pages" @click="closedTurn(closedPage + 1)">下一页</button>
+    </nav>
+  </section>
+
+  <p v-if="data && !data.personal && !data.manage && !data.review">请联系管理员启用你的销售身份。</p>
+</main>
+<script src="/plugins/addon/six_distribution/template/admin/assets/sales.js?v=1.0.0" defer></script>

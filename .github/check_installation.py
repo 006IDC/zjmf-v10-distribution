@@ -1,0 +1,18 @@
+"""Validate first-install instructions and package links offline."""
+import json
+from pathlib import Path
+root = Path(__file__).resolve().parents[1]
+meta = json.loads((root / "docs/RELEASE-ASSETS.json").read_text())
+tag = meta["version"]
+base = "https://github.com/006IDC/zjmf-v10-distribution/releases/download/" + tag + "/"
+for name in ["README.md", "docs/INSTALLATION.md", f"docs/RELEASE-{tag[1:]}.md"]:
+    text = (root / name).read_text()
+    required = [base + meta["installer"], "10.7.5", "全新安装", "请勿直接覆盖"]
+    if name != "README.md":
+        required.extend([base + meta["checksum_file"], meta["extract_to"], meta["install_directory"] + "/"])
+    for value in required:
+        if value not in text:
+            raise SystemExit(f"{name} missing {value}")
+    if "v10-offline-upgrade-public" in text:
+        raise SystemExit("Unexpected legacy upgrade link")
+print("PASS installation instructions", tag)
