@@ -136,7 +136,10 @@ expect([], $provider->clientareaViewAppend($view), 'official sale keeps its regi
 expect(null, $provider->beforeClientRegister(['customfield'=>['sale_number'=>'native']]), 'official sale accepts its own code');
 Db::name('plugin')->where('id', 2)->update(['status' => 0]);
 expect(true, Storage::enabled(), 'basic edition resumes after official provider disabled');
-expect(true, isset($provider->clientareaViewAppend($view)['body']), 'stock registration script');
+$assets=$provider->clientareaViewAppend($view);
+expect(true, strpos($assets['body'] ?? '', 'registration.js') !== false, 'stock registration script');
+expect(true, strpos($assets['head'] ?? '', 'media="(max-width: 750px)"') !== false
+    && strpos($assets['head'], 'registration.css') !== false, 'registration styles for small screens only');
 foreach (['public_themes'=>'mobile/default','page_type'=>'clientarea_plugin','view_html'=>'login'] as $field=>$other) {
     expect([], $provider->clientareaViewAppend([$field=>$other]+$view), 'skip unrelated page '.$other);
 }

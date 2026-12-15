@@ -1,0 +1,14 @@
+@media screen and (max-width: 750px) {
+  #regist .form-main .six-sales-toggle {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+  }
+  #regist .six-sales-toggle .el-checkbox__label { font-size: 14px; }
+  #regist .six-sales-code input {
+    font-size: 16px;
+    min-height: 44px;
+    padding: 0 10px;
+  }
+  #regist .read-item:has(> .six-sales-code) { margin-top: 0; }
+}

@@ -61,7 +61,11 @@ class SixDistribution extends Plugin
             || ($event['public_themes'] ?? '') !== 'pc/default') return [];
         try {
             if (!Storage::enabled()) return [];
-            return ['body'=>'<script defer src="/plugins/addon/six_distribution/template/registration.js?v='.self::VERSION.'"></script>'];
+            $url = '/plugins/addon/six_distribution/template/registration.';
+            return [
+                'head'=>'<link rel="stylesheet" media="(max-width: 750px)" href="'.$url.'css?v='.self::VERSION.'">',
+                'body'=>'<script defer src="'.$url.'js?v='.self::VERSION.'"></script>',
+            ];
         } catch (\Throwable $e) {
             return [];
         }
