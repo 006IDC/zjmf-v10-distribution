@@ -224,8 +224,16 @@ final class Staff
         // During a local upgrade the previous schema may still be active.
         $defaults = ['exclude_discounted' => 0, 'exclude_other_owner' => 0];
         if (Storage::installedVersion() !== SixDistribution::VERSION) return $defaults;
-        $row = Storage::table('stack_policy')->where('effective_at', '<=', $paidAt)
-            ->order('effective_at', 'desc')->order('id', 'desc')->find();
+        try {
+            $row = Storage::table('stack_policy')->where('effective_at', '<=', $paidAt)
+                ->order('effective_at', 'desc')->order('id', 'desc')->find();
+        } catch (\Throwable $error) {
+            // An in-flight payment can still run the old schema after file upload.
+            if (strpos($error->getMessage(), '42S02') !== false && strpos($error->getMessage(), 'stack_policy') !== false) {
+                return $defaults;
+            }
+            throw $error;
+        }
         if (!$row) return $defaults;
         return ['exclude_discounted' => (int) $row['exclude_discounted'],
             'exclude_other_owner' => (int) $row['exclude_other_owner']];

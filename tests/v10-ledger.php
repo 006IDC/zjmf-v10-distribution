@@ -163,7 +163,12 @@ Db::name('order')->insert(['id' => 400, 'client_id' => 200, 'status' => 'Paid', 
     'refund_amount' => '0.00', 'type' => 'new', 'pay_time' => time() + 1]);
 Db::name('order_item')->insert(['id' => 500, 'order_id' => 400, 'client_id' => 200, 'product_id' => 300,
     'host_id' => 600, 'type' => 'host', 'amount' => '100.00']);
+if ($socket !== '') {
+    $rules = Storage::table('stack_policy')->getTable();
+    Db::execute("RENAME TABLE $rules TO stack_before_upgrade");
+}
 $edition->orderPaid(['id' => 400]);
+if ($socket !== '') Db::execute("RENAME TABLE stack_before_upgrade TO $rules");
 expect(1, Storage::table('order_snapshot')->count(), 'capture before local upgrade');
 
 Staff::assign(200, 102);
