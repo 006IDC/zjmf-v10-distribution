@@ -4,6 +4,7 @@ namespace addon\six_distribution;
 
 use addon\six_distribution\service\Invitations;
 use addon\six_distribution\service\Ledger;
+use addon\six_distribution\service\SalesScope;
 use addon\six_distribution\service\Storage;
 use app\common\lib\Plugin;
 
@@ -31,6 +32,23 @@ class SixDistribution extends Plugin
             throw new \RuntimeException('基础版仅支持独立安装，请先备份并使用干净的销售中心目录。');
         }
         Storage::ensureTables();
+        // V10 discovers hook methods at installation only. Preserve active hooks and plugin enablement.
+        \think\facade\Db::transaction(static function () {
+            $status = \think\facade\Db::name('plugin')->where('module','addon')->where('name','SixDistribution')
+                ->lock(true)->value('status');
+            if ($status === null) return;
+            // Remove only our retired listener. Keep historical ledger data intact.
+            \think\facade\Db::name('plugin_hook')->where([
+                'module'=>'addon', 'plugin'=>'SixDistribution', 'name'=>'six_sales_owner_at_payment',
+            ])->delete();
+            foreach (['clientarea_view_append', 'before_client_register',
+                'plugin_check_client_limit', 'client_list_where_query_append', 'client_search_where_query_append', 'order_list_where_query_append', 'host_list_where_query_append', 'host_search_where_query_append'] as $name) {
+                $hook = ['module'=>'addon', 'plugin'=>'SixDistribution', 'name'=>$name];
+                if (!\think\facade\Db::name('plugin_hook')->where($hook)->value('id')) {
+                    \think\facade\Db::name('plugin_hook')->insert($hook + ['status'=>(int)$status]);
+                }
+            }
+        });
         return true;
     }
 
@@ -42,11 +60,38 @@ class SixDistribution extends Plugin
         return true;
     }
 
+    public function clientareaViewAppend($event)
+    {
+        if (($event['page_type'] ?? '') !== 'clientarea_index' || ($event['view_html'] ?? '') !== 'regist'
+            || ($event['public_themes'] ?? '') !== 'pc/default') return [];
+        try {
+            if (!Storage::enabled()) return [];
+            $url = '/plugins/addon/six_distribution/template/registration.';
+            return [
+                'head'=>'<link rel="stylesheet" media="(max-width: 750px)" href="'.$url.'css?v='.self::VERSION.'">',
+                'body'=>'<script defer src="'.$url.'js?v='.self::VERSION.'"></script>',
+            ];
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    public function beforeClientRegister($event)
+    {
+        $code = $event['customfield']['sale_number'] ?? '';
+        if ($code === '') return;
+        try {
+            if (Storage::enabled()) return Invitations::validateCode($code);
+        } catch (\Throwable $e) {
+            return ['status'=>400, 'msg'=>'暂时无法验证销售邀请码，请稍后重试或取消勾选。'];
+        }
+    }
+
     public function afterClientRegister($event)
     {
         try {
             if (Storage::enabled()) {
-                Invitations::bindNewClient((int) ($event['id'] ?? 0));
+                Invitations::bindNewClient((int) ($event['id'] ?? 0), $event['customfield']['sale_number'] ?? '');
             }
         } catch (\Throwable $e) {
             error_log('[SixDistribution] Registration attribution failed');
@@ -62,5 +107,36 @@ class SixDistribution extends Plugin
         } catch (\Throwable $e) {
             error_log('[SixDistribution] Commission capture failed for native order #' . (int) ($event['id'] ?? 0));
         }
+    }
+
+    public function pluginCheckClientLimit($event)
+    {
+        return SalesScope::allowed((int) ($event['client_id'] ?? 0)) ? null
+            : ['status' => 400, 'msg' => '只能访问本人归属客户。'];
+    }
+
+    public function clientListWhereQueryAppend($event)
+    {
+        SalesScope::restrictClientQuery($event);
+    }
+
+    public function clientSearchWhereQueryAppend($event)
+    {
+        SalesScope::restrictClientQuery($event);
+    }
+
+    public function orderListWhereQueryAppend($event)
+    {
+        SalesScope::restrictQuery($event, 'o');
+    }
+
+    public function hostListWhereQueryAppend($event)
+    {
+        SalesScope::restrictQuery($event, 'h');
+    }
+
+    public function hostSearchWhereQueryAppend($event)
+    {
+        SalesScope::restrictQuery($event, 'h');
     }
 }

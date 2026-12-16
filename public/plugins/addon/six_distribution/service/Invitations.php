@@ -19,23 +19,41 @@ final class Invitations
         self::setCookie($value . '.' . self::signature($value), $expires);
     }
 
-    public static function bindNewClient(int $clientId): void
+    private static function signedInvite(): string
     {
         $cookie = request()->cookie(self::COOKIE);
-        if (!$clientId || get_admin_id() || !is_string($cookie)
-            || !preg_match('/^([0-9a-f]{32})\.([0-9]{10})\.([0-9a-f]{64})$/D', $cookie, $fields)) {
-            return;
-        }
-        if ((int) $fields[2] < time() || !hash_equals(self::signature($fields[1] . '.' . $fields[2]), $fields[3])) {
-            return;
-        }
+        if (!is_string($cookie)
+            || !preg_match('/^([0-9a-f]{32})\.([0-9]{10})\.([0-9a-f]{64})$/D', $cookie, $fields)
+            || (int) $fields[2] < time()
+            || !hash_equals(self::signature($fields[1] . '.' . $fields[2]), $fields[3])) return '';
+        return $fields[1];
+    }
 
-        Db::transaction(static function () use ($clientId, $fields) {
+    public static function validateCode($code): ?array
+    {
+        $code = is_string($code) ? trim($code) : '';
+        if (!preg_match('/^[0-9a-f]{32}$/D', $code) || !self::staff($code)) {
+            return ['status'=>400, 'msg'=>'销售邀请码无效或已停用，请核对后重试或取消勾选。'];
+        }
+        $signed = self::signedInvite();
+        if ($signed !== '' && $signed !== $code && self::staff($signed)) {
+            return ['status'=>400, 'msg'=>'邀请码与当前销售邀请链接不一致，请核对邀请来源。'];
+        }
+        return null;
+    }
+
+    public static function bindNewClient(int $clientId, $manual = ''): void
+    {
+        if (!$clientId || get_admin_id()) return;
+        if ($manual !== '' && self::validateCode($manual) !== null) return;
+        $code = $manual === '' ? self::signedInvite() : trim($manual);
+        if ($code === '') return;
+        Db::transaction(static function () use ($clientId, $code) {
             $client = Db::name('client')->where('id', $clientId)->lock(true)->field('id,create_time')->find();
             if (!$client || (int) $client['create_time'] < time() - 300) {
                 return;
             }
-            $staff = self::staff($fields[1]);
+            $staff = self::staff($code);
             if (!$staff || Storage::table('owner')->where('client_id', $clientId)->lock(true)->find()) {
                 return;
             }

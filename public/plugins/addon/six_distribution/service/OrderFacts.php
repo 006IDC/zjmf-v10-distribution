@@ -6,7 +6,8 @@ final class OrderFacts
 {
     public const PRODUCT_TYPES = ['host', 'renew', 'upgrade'];
 
-    public static function snapshot(array $lines, array $rates, int $orderAmount, int $clientId): ?array
+    public static function snapshot(array $lines, array $rates, int $orderAmount, int $clientId,
+        int $paidAt = 0, array $repeatByProduct = [], array $durations = [], array $cycleRules = []): ?array
     {
         $items = [];
         $reductions = [];
@@ -19,9 +20,24 @@ final class OrderFacts
                 return null;
             }
             if ($isProduct && $host > 0 && $product > 0 && $value >= 0) {
+                $rule = $rates[$product] ?? 0;
+                $kind = $line['type'] === 'host'
+                    ? (empty($repeatByProduct[$product]) ? 'first' : 'repeat') : $line['type'];
+                $cycle = $durations[$host] ?? [];
+                $cycleName = trim((string) ($cycle['name'] ?? ''));
+                $cycleSeconds = (int) ($cycle['seconds'] ?? 0);
+                $cycleRule = $cycleName !== '' ? ($cycleRules[$product][$cycleName][$kind] ?? null) : null;
+                if (!$cycleRule || !(int) $cycleRule['enabled']) $cycleRule = null;
                 $items[(int) $line['id']] = [
                     'host' => $host, 'product' => $product, 'net' => $value,
-                    'rate' => (int) ($rates[$product] ?? 0),
+                    'rate' => $cycleRule ? (int) $cycleRule['basis_points']
+                        : (is_array($rule) ? (int) ($rule[$kind . '_bp'] ?? 0) : (int) $rule),
+                    'kind' => $kind,
+                    'cycle_name' => $cycleName,
+                    'cycle_seconds' => $cycleSeconds,
+                    'reward_cents' => $cycleRule ? (int) $cycleRule['reward_cents'] : 0,
+                    'confirm_until' => $paidAt && is_array($rule)
+                        ? $paidAt + (int) ($rule['confirm_days'] ?? 0) * 86400 : 0,
                 ];
             } elseif ($value < 0 && !$isProduct) {
                 $reductions[] = ['id' => (int) $line['id'], 'host' => $host, 'product' => $product, 'amount' => -$value];
@@ -45,6 +61,11 @@ final class OrderFacts
                 $items[$id]['net'] -= $slice;
             }
         }
+        foreach ($items as &$item) {
+            $item['reward_base'] = $item['net'];
+            $item['reward_cents'] = $item['net'] > 0 ? min($item['reward_cents'], $item['net']) : 0;
+        }
+        unset($item);
         return $orderAmount === array_sum(array_column($items, 'net')) ? $items : null;
     }
 
@@ -89,6 +110,11 @@ final class OrderFacts
         $commission = 0;
         foreach ($items as $item) {
             $commission += Money::commission($item['net'], $item['rate']);
+            $base = (int) ($item['reward_base'] ?? 0);
+            $reward = (int) ($item['reward_cents'] ?? 0);
+            if ($base > 0 && $reward > 0 && $item['net'] > 0) {
+                $commission += (int) bcdiv(bcmul((string) $reward, (string) $item['net'], 0), (string) $base, 0);
+            }
         }
         return ['cents' => $commission, 'issue' => ''];
     }

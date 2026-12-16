@@ -23,7 +23,7 @@ const context = {
         closed_pages: 2, closed_total: 51}
     }}};
   }},
-  Vue: function (options) {
+  comConfig:{},comPagination:{},Vue: function (options) {
     const instance = {...options.data};
     for (const [name, method] of Object.entries(options.methods)) instance[name] = method.bind(instance);
     context.app = instance;

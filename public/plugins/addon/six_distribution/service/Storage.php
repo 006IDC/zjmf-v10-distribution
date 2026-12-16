@@ -23,7 +23,7 @@ final class Storage
     // Keep recording events between uploading a compatible update and applying it in V10.
     public static function supportsLedger(string $version): bool
     {
-        return $version === SixDistribution::VERSION;
+        return $version === SixDistribution::VERSION || $version === '1.0.0';
     }
 
     public static function enabled(): bool
@@ -60,6 +60,13 @@ final class Storage
             'owner' => "client_id int unsigned PRIMARY KEY COMMENT '客户编号', staff_id int unsigned NOT NULL COMMENT '销售员工编号',
                 assigned_at bigint unsigned NOT NULL COMMENT '分配时间', KEY staff_clients (staff_id,client_id)",
             'rate' => "product_id int unsigned PRIMARY KEY COMMENT '商品编号', basis_points smallint unsigned NOT NULL COMMENT '提成比例（基点）'",
+            'rate_policy' => "product_id int unsigned PRIMARY KEY COMMENT '商品编号', first_bp smallint unsigned NOT NULL,
+                repeat_bp smallint unsigned NOT NULL, renew_bp smallint unsigned NOT NULL,
+                upgrade_bp smallint unsigned NOT NULL, confirm_days smallint unsigned NOT NULL DEFAULT 0",
+            'cycle_policy' => "product_id int unsigned NOT NULL, cycle_name varchar(120) NOT NULL,
+                scene varchar(12) NOT NULL, basis_points smallint unsigned NOT NULL,
+                reward_cents bigint unsigned NOT NULL DEFAULT 0, enabled tinyint NOT NULL DEFAULT 1,
+                PRIMARY KEY (product_id,cycle_name,scene)",
             'order_snapshot' => "order_id int unsigned PRIMARY KEY COMMENT '订单编号', staff_id int unsigned NOT NULL COMMENT '销售员工编号',
                 client_id int unsigned NOT NULL COMMENT '客户编号', paid_at bigint unsigned NOT NULL COMMENT '付款时间', amount_cents bigint unsigned NOT NULL COMMENT '金额（分）',
                 items_json longtext NOT NULL COMMENT '商品明细快照', issue varchar(64) NOT NULL COMMENT '待核对原因', KEY staff_orders (staff_id,order_id)",

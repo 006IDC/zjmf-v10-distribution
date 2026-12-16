@@ -38,6 +38,33 @@ namespace {
     ];
 
     $items = OrderFacts::snapshot($lines, [21 => 1500, 22 => 500], 2501, 101);
+    $cycleRules = [21 => ['月付' => ['first' => ['basis_points' => 2000,
+        'reward_cents' => 100, 'enabled' => 1]]]];
+    $bonusItems = OrderFacts::snapshot($lines, [21 => 1500, 22 => 500], 2501, 101,
+        1700000000, [], [11 => ['name' => '月付', 'seconds' => 2678400]], $cycleRules);
+    same(100, $bonusItems[1]['reward_cents'], 'reward freezes from paid cycle');
+    $cycleOnlyItems = OrderFacts::snapshot($lines, [], 2501, 101,
+        1700000000, [], [11 => ['name' => '月付', 'seconds' => 2678400]], $cycleRules);
+    same(2000, $cycleOnlyItems[1]['rate'], 'cycle policy works without a product default rate');
+    $shortMonthItems = OrderFacts::snapshot($lines, [21 => 1500, 22 => 500], 2501, 101,
+        1700000000, [], [11 => ['name' => '月付', 'seconds' => 2419200]], $cycleRules);
+    same(100, $shortMonthItems[1]['reward_cents'], 'same month label survives 28 and 31 day seconds');
+    same(2678400, $bonusItems[1]['cycle_seconds'], 'native cycle duration freezes');
+    same(['cents' => 467, 'issue' => ''], OrderFacts::current($bonusItems, [],
+        ['status' => 'Paid', 'amount' => '25.01', 'client_id' => 101, 'refund_amount' => '0.00'], 101, 2501),
+        'paid order adds bounded reward');
+    $disabled = $cycleRules;
+    $disabled[21]['月付']['first']['enabled'] = 0;
+    $disabledItems = OrderFacts::snapshot($lines, [21 => 1500, 22 => 500], 2501, 101,
+        1700000000, [], [11 => ['name' => '月付', 'seconds' => 2419200]], $disabled);
+    same(0, $disabledItems[1]['reward_cents'], 'disabled cycle rule yields no bonus');
+    $policy = [21 => ['first_bp' => 2000, 'repeat_bp' => 1000, 'renew_bp' => 500,
+        'upgrade_bp' => 300, 'confirm_days' => 7], 22 => ['first_bp' => 2000,
+        'repeat_bp' => 1000, 'renew_bp' => 500, 'upgrade_bp' => 300, 'confirm_days' => 7]];
+    $policyItems = OrderFacts::snapshot($lines, $policy, 2501, 101, 1700000000, [21 => true]);
+    same(1000, $policyItems[1]['rate'], 'repeat purchase uses repeat rate');
+    same(500, $policyItems[2]['rate'], 'renewal uses renewal rate');
+    same(1700604800, $policyItems[1]['confirm_until'], 'confirmation time is frozen at payment');
     same(2501, array_sum(array_column($items, 'net')), 'net cents conserved');
     same([1608, 893], array_column($items, 'net'), 'scoped discount precedes order discount');
     same(null, OrderFacts::snapshot($lines, [21 => 1500], 2502, 101), 'reject inconsistent native total');
@@ -52,6 +79,17 @@ namespace {
     $order['status'] = 'Refunded';
     $order['refund_amount'] = '4.00';
     same(['cents' => 226, 'issue' => ''], OrderFacts::current($items, [$refund], $order, 101, 2501), 'partial refund reduces commission');
+    same(['cents' => 362, 'issue' => ''], OrderFacts::current($bonusItems, [$refund], $order, 101, 2501),
+        'partial refund reduces frozen rate and bonus');
+    $realistic = OrderFacts::snapshot([['id'=>17,'order_id'=>55,'client_id'=>101,'host_id'=>77,
+        'product_id'=>21,'type'=>'host','amount'=>'156.00']], [21=>0], 15600, 101, 1700000000, [],
+        [77=>['name'=>'月付','seconds'=>2678400]], [21=>['月付'=>['first'=>
+        ['basis_points'=>800,'reward_cents'=>500,'enabled'=>1]]]]);
+    $partial = [['status'=>'Refunded','refund_type'=>'order','host_id'=>77,'client_id'=>101,
+        'refund_credit'=>'30.00','refund_gateway'=>'0.00','amount'=>'30.00']];
+    same(['cents'=>1411,'issue'=>''], OrderFacts::current($realistic,$partial,
+        ['status'=>'Refunded','client_id'=>101,'amount'=>'156.00','refund_amount'=>'30.00'],101,15600),
+        '156 yuan order after 30 yuan refund retains 126 yuan base plus proportional bonus');
     same(['cents' => 226, 'issue' => ''], OrderFacts::current($items, [$refund], $order, 101, 2501), 'repeat calculation from the same frozen snapshot');
     $unknownDestination = array_replace($refund, ['refund_credit' => '0.00', 'refund_gateway' => '0.00']);
     same('refund_total', OrderFacts::current($items, [$unknownDestination], $order, 101, 2501)['issue'],
@@ -85,11 +123,11 @@ namespace {
             return substr($rule, strpos($rule, '::') + 2);
         }, $entry['auth_rule']);
     }, $auth[0]['child']);
-    same([['overview', 'withdraw'], ['overview', 'manage'], ['overview', 'review']], $actions, 'native permission roles do not imply each other');
+    same([['overview', 'withdraw'], ['overview', 'manage', 'lookup'], ['overview', 'review']], $actions, 'native permission roles do not imply each other');
     $names = array_map(static function (\ReflectionMethod $method): string {
         return $method->getName();
     }, (new \ReflectionClass(SixDistribution::class))->getMethods(\ReflectionMethod::IS_PUBLIC));
-    same(['install', 'upgrade', 'uninstall', 'afterClientRegister', 'orderPaid'], $names, 'only lifecycle and documented hook methods are registered');
+    same(['install', 'upgrade', 'uninstall', 'clientareaViewAppend', 'beforeClientRegister', 'afterClientRegister', 'orderPaid', 'pluginCheckClientLimit', 'clientListWhereQueryAppend', 'clientSearchWhereQueryAppend', 'orderListWhereQueryAppend', 'hostListWhereQueryAppend', 'hostSearchWhereQueryAppend'], $names, 'only lifecycle and documented hook methods are registered');
 
     echo "Passed {$checks} synthetic assertions.\n";
 }

@@ -14,9 +14,32 @@ namespace think\facade {
             $query->table = $table;
             return $query;
         }
-        public function where($key, $value) { $this->filters[$key] = $value; return $this; }
+        public static $hooks = [];
+        public static function transaction($callback) { return $callback(); }
+        public function lock($lock) { return $this; }
+        public function where($key, $value=null) {
+            if (is_array($key)) $this->filters=$key;
+            else $this->filters[$key]=$value;
+            return $this;
+        }
+        public static $legacyHook = true;
+        public function delete() {
+            if ($this->table !== 'plugin_hook' || $this->filters !== [
+                'module'=>'addon', 'plugin'=>'SixDistribution', 'name'=>'six_sales_owner_at_payment',
+            ]) throw new \RuntimeException('Unsafe hook removal');
+            $removed = self::$legacyHook;
+            self::$legacyHook = false;
+            return (int) $removed;
+        }
+        public function insert($row) {
+            if ($this->table !== 'plugin_hook' || $row['plugin'] !== self::$registry['name']
+                || $row['status'] !== self::$registry['status'] || isset(self::$hooks[$row['name']]))
+                throw new \RuntimeException('Unexpected hook write');
+            self::$hooks[$row['name']]=$row;
+        }
         public function value($field)
         {
+            if ($this->table === 'plugin_hook') return isset(self::$hooks[$this->filters['name']]) ? 1 : null;
             if ($this->table === 'plugin' && ($this->filters['name'] ?? '') === 'IdcsmartSale') {
                 return self::$official ? 9 : null;
             }
@@ -42,12 +65,15 @@ namespace {
 
     $plugin = new \addon\six_distribution\SixDistribution();
     foreach ([0, 1] as $enabled) {
+        Db::$legacyHook = true;
+        Db::$hooks=[];
         $custom = ['custom' => 'site-specific'];
         $expected = ['id' => 7, 'name' => 'SixDistribution', 'version' => $plugin::VERSION,
             'status' => $enabled, 'config' => json_encode($custom)];
         Db::$registry = $expected;
         for ($pass = 0; $pass < 2; $pass++) {
-            if ($plugin->upgrade() !== true || Db::$registry !== $expected) {
+            if ($plugin->upgrade() !== true || Db::$legacyHook || array_keys(Db::$hooks) !== ['clientarea_view_append','before_client_register',
+                'plugin_check_client_limit', 'client_list_where_query_append', 'client_search_where_query_append', 'order_list_where_query_append', 'host_list_where_query_append', 'host_search_where_query_append'] || Db::$registry !== $expected) {
                 throw new RuntimeException('Upgrade changed status or custom settings');
             }
         }
@@ -55,7 +81,7 @@ namespace {
     Db::$official = true;
     Db::$registry['version'] = $plugin::VERSION;
     Db::$registry['status'] = 0;
-    if ($plugin->upgrade() !== true || Db::$registry['status'] !== 0
+    if ($plugin->upgrade() !== true || Db::$legacyHook || Db::$registry['status'] !== 0
         || \addon\six_distribution\service\Storage::enabled()) {
         throw new RuntimeException('Disabled plugin must upgrade after official sale takes over');
     }

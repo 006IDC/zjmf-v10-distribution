@@ -44,6 +44,7 @@ jobs:
         run: |
           node tests/review_pagination.js
           node tests/withdraw_retry.cjs
+          node tests/native_form_validation.cjs
           python3 tools/build.py
           (cd dist && sha256sum -c SHA256SUMS.txt)
           unzip -tq "dist/$(jq -r .installer docs/RELEASE-ASSETS.json)"

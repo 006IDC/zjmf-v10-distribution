@@ -1,157 +1,185 @@
-<link rel="stylesheet" href="/plugins/addon/six_distribution/template/admin/assets/sales.css?v=1.0.0">
-<main id="six-distribution-basic" class="sales-basic" v-cloak>
-  <header>
-    <h1>销售中心基础版</h1>
-    <button type="button" @click="load" :disabled="busy">刷新</button>
-  </header>
-  <p v-if="busy" role="status">正在处理…</p>
-  <p v-if="error" class="sales-error" role="alert">{{ error }}</p>
-  <p v-if="message" role="status">{{ message }}</p>
-
-  <section v-if="data && data.personal">
-    <h2>我的销售</h2>
-    <label>我的邀请链接
-      <input :value="invite" readonly @focus="$event.target.select()">
-    </label>
+<div id="content" class="six-distribution-basic" v-cloak>
+<com-config><t-card class="list-card-container">
+  <t-alert v-if="error" theme="error" :message="error" close @close="error=''"></t-alert>
+  <t-alert v-if="message" theme="success" :message="message" close @close="message=''"></t-alert>
+  <t-button v-if="!data" theme="default" :loading="busy" @click="load">重新读取</t-button>
+  <t-tabs v-if="data" v-model="tab">
+  <t-tab-panel v-if="data.personal" value="personal" label="我的销售">
+    <div class="common-header top" style="gap:12px;flex-wrap:wrap">
+      <t-space align="center"><span>我的邀请链接</span><t-input style="width:360px" :value="invite" readonly></t-input></t-space>
+      <t-space align="center"><span>销售邀请码</span><t-input style="width:300px" :value="data.personal.invite.split('/').pop()" readonly></t-input></t-space>
+      <t-button theme="default" :loading="busy" @click="load">刷新</t-button>
+    </div>
     <p>我的客户编号 <span>{{ data.personal.customers.join('、') || '暂无' }}</span></p>
-    <p>当前佣金 {{ money(data.personal.statement.earned) }}，扣除已申请与已打款后的余额 {{ money(data.personal.statement.available) }}</p>
+    <p>累计佣金 {{ money(data.personal.statement.earned) }}，扣除已申请与已打款后的余额 {{ money(data.personal.statement.available) }}</p>
+    <t-space align="center" style="margin:16px 0"><span>订单月份</span><t-select v-model="month" style="width:180px" @change="changeMonth"><t-option value="" label="全部月份"></t-option><t-option v-for="item in months" :key="item" :value="item" :label="item"></t-option></t-select></t-space>
+    <p>本范围订单 {{ data.personal.statement.month_orders }} 笔，提成 {{ money(data.personal.statement.month_earned) }}，待核或确认中 {{ data.personal.statement.month_holds }} 笔。</p>
     <p v-if="data.personal.statement.holds" role="status">有 {{ data.personal.statement.holds }} 笔订单待核对；待核金额未计入可提现余额。</p>
-    <div class="sales-table">
-      <table>
-        <caption>最近 30 笔提成订单</caption>
-        <thead><tr><th scope="col">订单编号</th><th scope="col">客户编号</th><th scope="col">当前佣金</th><th scope="col">核对状态</th></tr></thead>
-        <tbody>
-          <tr v-for="row in data.personal.statement.orders" :key="row.order_id">
-            <td>{{ row.order_id }}</td><td>{{ row.client_id }}</td><td>{{ money(row.cents) }}</td><td>{{ orders[row.issue] || '可结算' }}</td>
-          </tr>
-          <tr v-if="!data.personal.statement.orders.length"><td colspan="4">暂无提成订单</td></tr>
-        </tbody>
-      </table>
+    <div style="overflow:auto;margin:12px 0">
+      <h4 style="margin:20px 0 12px">最近 30 笔提成订单</h4>
+      <t-table row-key="order_id" :data="data.personal.statement.orders" :columns="orderColumns" :loading="busy" size="medium" hover>
+        <template #paid_at="{row}">{{new Date(row.paid_at * 1000).toLocaleString()}}</template>
+        <template #cents="{row}">{{ money(row.cents) }}</template>
+        <template #issue="{row}">{{ orders[row.issue] || '可结算' }}</template>
+      </t-table>
     </div>
 
-    <form class="sales-form" @submit.prevent="sendWithdrawal">
-      <label>提现金额<input v-model.trim="withdrawal.amount" inputmode="decimal" maxlength="15" required></label>
-      <label>线下收款档案编号<input v-model.trim="withdrawal.account" pattern="[A-Za-z0-9_\-]{1,64}" maxlength="64" autocomplete="off" required></label>
-      <button type="submit" :disabled="busy || data.personal.statement.available <= 0">申请提现</button>
-    </form>
-    <div class="sales-table">
-      <table>
-        <caption>最近 30 笔提现</caption>
-        <thead><tr><th scope="col">编号</th><th scope="col">金额</th><th scope="col">状态</th><th scope="col">打款凭证</th></tr></thead>
-        <tbody>
-          <tr v-for="row in data.personal.requests" :key="row.id">
-            <td>{{ row.id }}</td><td>{{ money(row.amount_cents) }}</td><td>{{ states[row.state] }}</td><td>{{ row.reference }}</td>
-          </tr>
-          <tr v-if="!data.personal.requests.length"><td colspan="4">暂无提现申请</td></tr>
-        </tbody>
-      </table>
+    <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default ref="withdrawForm">
+      <t-form-item label="提现金额"><t-input v-model.trim="withdrawal.amount" inputmode="decimal" :maxlength="15"></t-input></t-form-item>
+      <t-form-item label="线下收款档案编号"><t-input v-model.trim="withdrawal.account" :maxlength="64" autocomplete="off"></t-input></t-form-item>
+      <t-button style="margin:16px 0 0 178px" theme="primary" :disabled="busy || data.personal.statement.available <= 0" @click="sendWithdrawal">申请提现</t-button>
+    </t-form>
+    <div style="overflow:auto;margin:12px 0">
+      <h4 style="margin:20px 0 12px">最近 30 笔提现</h4>
+      <t-table row-key="id" :data="data.personal.requests" :columns="requestColumns" :loading="busy" size="medium" hover>
+        <template #amount_cents="{row}">{{ money(row.amount_cents) }}</template>
+        <template #state="{row}">{{ states[row.state] }}</template>
+      </t-table>
     </div>
-  </section>
+    <div class="bottom-box"><com-pagination v-if="data.personal.statement.month_orders" :total="data.personal.statement.month_orders" :page="monthPage" :limit="30" @page-change="turnMonth"></com-pagination></div>
+  </t-tab-panel>
 
-  <section v-if="data && data.manage">
-    <h2>销售设置</h2>
-    <form class="sales-form" @submit.prevent="mutate('manage', staff, '员工设置已保存。')">
-      <label>V10 管理员编号<input v-model.trim="staff.staff_id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
-      <label>销售状态<select v-model="staff.enabled"><option value="1">启用</option><option value="0">停用</option></select></label>
-      <button type="submit" :disabled="busy">保存员工</button>
-    </form>
+  <t-tab-panel v-if="data.manage" value="manage" label="销售设置">
+    <div class="common-header top" style="margin:16px 0">
+      <t-radio-group v-model="settingsPane" variant="default-filled">
+        <t-radio-button value="staff">销售人员</t-radio-button>
+        <t-radio-button value="owners">客户归属</t-radio-button>
+        <t-radio-button value="policy">分场景提成</t-radio-button>
+        <t-radio-button value="cycle">周期与奖励</t-radio-button>
+        <t-radio-button value="rate">统一提成</t-radio-button>
+      </t-radio-group>
+      <t-button theme="default" :loading="busy" @click="load">刷新</t-button>
+    </div>
+    <div v-show="settingsPane==='staff'">
+    <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default ref="staffForm">
+      <t-form-item label="销售管理员"><t-select v-model="staff.staff_id" filterable @search="lookup('staff', $event)" placeholder="搜索管理员名称或编号"><t-option v-for="item in options.staff" :key="item.id" :value="String(item.id)" :label="item.name+' (#'+item.id+')'"></t-option></t-select></t-form-item>
+      <t-form-item label="销售状态"><t-select v-model="staff.enabled"><t-option value="1" label="启用"></t-option><t-option value="0" label="停用"></t-option></t-select></t-form-item>
+      <t-button style="margin:16px 0 0 178px" theme="primary" :disabled="busy" @click="mutate('manage', staff, '员工设置已保存。')">保存员工</t-button>
+    </t-form>
     <p>已配置员工（最多显示 50 位）</p>
-    <ul>
-      <li v-for="row in data.manage.staff" :key="row.id">#{{ row.id }} · {{ Number(row.enabled) === 1 ? '启用' : '停用' }}</li>
-      <li v-if="!data.manage.staff.length">暂无员工</li>
-    </ul>
+    <t-table row-key="id" :data="data.manage.staff" :columns="[{colKey:'name',title:'销售员工'},{colKey:'id',title:'管理员编号'},{colKey:'enabled',title:'销售状态'}]" hover><template #enabled="{row}">{{Number(row.enabled)===1?'启用':'停用'}}</template></t-table>
 
-    <form class="sales-form" @submit.prevent="mutate('manage', owner, '客户归属已保存。')">
-      <label>V10 客户编号<input v-model.trim="owner.client_id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
-      <label>销售编号（0 解除归属）<input v-model.trim="owner.staff_id" inputmode="numeric" pattern="0|[1-9][0-9]*" required></label>
-      <button type="submit" :disabled="busy">保存归属</button>
-    </form>
+    </div>
+    <div v-show="settingsPane==='owners'">
+    <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default ref="ownerForm">
+      <t-form-item label="客户"><t-select v-model="owner.client_id" filterable @search="lookup('client', $event)" placeholder="搜索客户名称或编号"><t-option v-for="item in options.client" :key="item.id" :value="String(item.id)" :label="item.name+' (#'+item.id+')'"></t-option></t-select></t-form-item>
+      <t-form-item label="分配给销售"><t-select v-model="owner.staff_id" filterable @search="lookup('staff', $event)"><t-option value="0" label="解除归属"></t-option><t-option v-for="item in options.staff" :key="item.id" :value="String(item.id)" :label="item.name+' (#'+item.id+')'"></t-option></t-select></t-form-item>
+      <t-button style="margin:16px 0 0 178px" theme="primary" :disabled="busy" @click="requestAssignment(owner, '客户归属已保存。')">保存归属</t-button>
+    </t-form>
+    <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default>
+      <t-form-item label="批量选择客户"><t-select v-model="batch.client_ids" multiple filterable @search="lookup('client', $event)" placeholder="搜索并选择最多 100 位客户"><t-option v-for="item in options.client" :key="item.id" :value="String(item.id)" :label="item.name+' (#'+item.id+')'"></t-option></t-select></t-form-item>
+      <t-form-item label="批量分配给销售"><t-select v-model="batch.staff_id" filterable @search="lookup('staff', $event)"><t-option value="0" label="解除归属"></t-option><t-option v-for="item in options.staff" :key="item.id" :value="String(item.id)" :label="item.name+' (#'+item.id+')'"></t-option></t-select></t-form-item>
+      <t-button style="margin:16px 0 0 178px" theme="primary" :disabled="busy" @click="requestAssignment(batch, '批量归属已保存。')">批量保存归属</t-button>
+    </t-form>
     <p>已配置归属（最多显示 50 位）</p>
-    <ul>
-      <li v-for="row in data.manage.owners" :key="row.client_id">客户 #{{ row.client_id }} · 员工 #{{ row.staff_id }}</li>
-      <li v-if="!data.manage.owners.length">暂无归属</li>
-    </ul>
+    <t-table row-key="client_id" :data="data.manage.owners" :columns="[{colKey:'client_name',title:'客户'},{colKey:'client_id',title:'客户编号'},{colKey:'staff_name',title:'销售员工'},{colKey:'staff_id',title:'销售编号'}]" hover></t-table>
 
-    <form class="sales-form" @submit.prevent="mutate('manage', rate, '商品提成比例已保存。')">
-      <label>V10 商品编号<input v-model.trim="rate.product_id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
-      <label>商品提成（%）<input v-model.trim="rate.percentage" inputmode="decimal" pattern="[0-9]{1,3}(\.[0-9]{1,2})?" required></label>
-      <button type="submit" :disabled="busy">保存提成</button>
-    </form>
+    </div>
+    <div v-show="settingsPane==='rate'">
+    <t-alert message="同一商品已配置分场景提成时，优先使用分场景比例。"></t-alert>
+    <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default ref="rateForm">
+      <t-form-item label="商品"><t-select v-model="rate.product_id" filterable @search="lookup('product', $event)" placeholder="搜索商品名称或编号"><t-option v-for="item in options.product" :key="item.id" :value="String(item.id)" :label="item.name+' (#'+item.id+')'"></t-option></t-select></t-form-item>
+      <t-form-item label="商品提成（%）"><t-input v-model.trim="rate.percentage" inputmode="decimal"></t-input></t-form-item>
+      <t-button style="margin:16px 0 0 178px" theme="primary" :disabled="busy" @click="mutate('manage', rate, '商品提成比例已保存。')">保存提成</t-button>
+    </t-form>
     <p>已配置商品（最多显示 50 项）</p>
-    <ul>
-      <li v-for="row in data.manage.rates" :key="row.product_id">商品 #{{ row.product_id }} · {{ money(row.basis_points) }}%</li>
-      <li v-if="!data.manage.rates.length">暂无商品配置</li>
-    </ul>
-  </section>
+    <t-table row-key="product_id" :data="data.manage.rates" :columns="[{colKey:'product_name',title:'商品'},{colKey:'product_id',title:'商品编号'},{colKey:'basis_points',title:'商品提成'}]" hover><template #basis_points="{row}">{{money(row.basis_points)}}%</template></t-table>
+    </div>
+    <div v-show="settingsPane==='policy'">
+    <h4 style="margin:24px 0 12px">分场景提成与确认期</h4>
+    <p>首购和复购按付款前同一客户、同一商品的原生已付新购订单判定。确认期从付款日起算，期间提成暂不可提现。已付款订单的比例随订单快照冻结。</p>
+    <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default>
+      <t-form-item label="商品"><t-select v-model="policy.product_id" filterable @search="lookup('product', $event)"><t-option v-for="item in options.product" :key="item.id" :value="String(item.id)" :label="item.name+' (#'+item.id+')'"></t-option></t-select></t-form-item>
+      <t-form-item label="首购提成（%）"><t-input v-model.trim="policy.first" inputmode="decimal"></t-input></t-form-item>
+      <t-form-item label="复购提成（%）"><t-input v-model.trim="policy.repeat" inputmode="decimal"></t-input></t-form-item>
+      <t-form-item label="续费提成（%）"><t-input v-model.trim="policy.renew" inputmode="decimal"></t-input></t-form-item>
+      <t-form-item label="升级提成（%）"><t-input v-model.trim="policy.upgrade" inputmode="decimal"></t-input></t-form-item>
+      <t-form-item label="确认期（天）"><t-input v-model.trim="policy.confirm_days" inputmode="numeric"></t-input></t-form-item>
+      <t-button style="margin:16px 0 0 178px" theme="primary" :disabled="busy" @click="mutate('manage', policy, '分场景提成已保存。')">保存提成规则</t-button>
+    </t-form>
+    <t-table row-key="product_id" :data="data.manage.policies" :columns="[{colKey:'product_name',title:'商品'},{colKey:'first_bp',title:'首购'},{colKey:'repeat_bp',title:'复购'},{colKey:'renew_bp',title:'续费'},{colKey:'upgrade_bp',title:'升级'},{colKey:'confirm_days',title:'确认天数'}]" hover>
+      <template #first_bp="{row}">{{money(row.first_bp)}}%</template><template #repeat_bp="{row}">{{money(row.repeat_bp)}}%</template>
+      <template #renew_bp="{row}">{{money(row.renew_bp)}}%</template><template #upgrade_bp="{row}">{{money(row.upgrade_bp)}}%</template>
+    </t-table>
+    </div>
+    <div v-show="settingsPane==='cycle'">
+      <h4 style="margin:24px 0 12px">按计费周期提成与奖励</h4>
+      <p>按付款时宿主产品的计费周期名称匹配。奖励按每笔订单项设置，退款按剩余净额同比扣回。停用规则仅影响新付款订单。</p>
+      <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default>
+        <t-form-item label="商品"><t-select v-model="cycle.product_id" filterable @search="lookup('product', $event)" @change="loadCycleOptions"><t-option v-for="item in options.product" :key="item.id" :value="String(item.id)" :label="item.name+' (#'+item.id+')'"></t-option></t-select></t-form-item>
+        <t-form-item v-if="options.cycle.length" label="现有计费周期"><t-select v-model="cycle.cycle_name" filterable><t-option v-for="item in options.cycle" :key="item.name" :value="item.name" :label="item.name+' · '+item.seconds+' 秒'"></t-option></t-select></t-form-item>
+        <t-form-item label="计费周期名称"><t-input v-model.trim="cycle.cycle_name" placeholder="与宿主产品实际周期名称完全一致"></t-input></t-form-item>
+        <t-form-item label="订单场景"><t-select v-model="cycle.scene"><t-option value="first" label="首购"></t-option><t-option value="repeat" label="复购"></t-option><t-option value="renew" label="续费"></t-option><t-option value="upgrade" label="升级"></t-option></t-select></t-form-item>
+        <t-form-item label="提成（%）"><t-input v-model.trim="cycle.percentage" inputmode="decimal"></t-input></t-form-item>
+        <t-form-item label="每订单项奖励（元）"><t-input v-model.trim="cycle.reward" inputmode="decimal"></t-input></t-form-item>
+        <t-form-item label="状态"><t-select v-model="cycle.enabled"><t-option value="1" label="启用"></t-option><t-option value="0" label="停用"></t-option></t-select></t-form-item>
+        <t-button style="margin:16px 0 0 178px" theme="primary" :disabled="busy" @click="mutate('manage', cycle, '周期提成与奖励已保存。')">保存周期规则</t-button>
+      </t-form>
+      <t-table row-key="key" :data="data.manage.cycles" :columns="[{colKey:'product_name',title:'商品'},{colKey:'cycle_name',title:'计费周期'},{colKey:'scene',title:'订单场景'},{colKey:'basis_points',title:'提成'},{colKey:'reward_cents',title:'奖励'},{colKey:'enabled',title:'状态'}]" hover>
+        <template #scene="{row}">{{scenes[row.scene] || row.scene}}</template><template #basis_points="{row}">{{money(row.basis_points)}}%</template><template #reward_cents="{row}">{{money(row.reward_cents)}} 元</template><template #enabled="{row}">{{Number(row.enabled)===1?'启用':'停用'}}</template>
+      </t-table>
+    </div>
+  </t-tab-panel>
 
-  <section v-if="data && data.review">
-    <h2>提现审核</h2>
-    <h3>付款事件漏记补证</h3>
-    <p>处理插件启用期间漏记的付款，或订单明细补齐后仍显示“订单项与订单金额待核对”的订单。须从付款时的原始记录核实销售归属和每个商品的当时比例；已冻结订单还须与原销售、客户、付款时间及总额一致。当前销售设置不能作为历史凭据。无原始凭据时不要提交，保持待核。</p>
-    <form class="sales-form" @submit.prevent="mutate('review', recovery, '漏记订单已按原始凭据补记。')">
-      <label>原生订单编号<input v-model.trim="recovery.order_id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
-      <label>付款时销售编号<input v-model.trim="recovery.staff_id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
-      <label>付款时商品比例（例：300:25.00,301:10.00）<input v-model.trim="recovery.rates" maxlength="500" required></label>
-      <label>原始日志及归属/比例凭据<input v-model.trim="recovery.reference" minlength="10" maxlength="200" required></label>
-      <button type="submit" :disabled="busy">核对并补记</button>
-    </form>
-    <h3>产品周期退款核对</h3>
-    <p>先在 V10 核对原生退款、原订单和服务期，再填写该订单退款后的提成及核对依据。退款仍在途或账目不一致时系统会继续待核；原生退款变化后原核定自动失效。</p>
-    <form class="sales-form" @submit.prevent="mutate('review', refundReview, '产品退款已核对。')">
-      <label>原提成订单编号<input v-model.trim="refundReview.order_id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
-      <label>退款后提成金额<input v-model.trim="refundReview.commission" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" required></label>
-      <label>原生退款核对依据<input v-model.trim="refundReview.reference" minlength="10" maxlength="200" required></label>
-      <button type="submit" :disabled="busy">记录核定</button>
-    </form>
-    <p>请在外部实际打款后，再登记凭证。登记只更新这笔申请的状态。</p>
-    <label>待处理状态
-      <select v-model="reviewState" @change="selectReviewState" :disabled="busy">
-        <option value="pending">待审核</option><option value="approved">待打款</option>
-      </select>
-    </label>
-    <div class="sales-table">
-      <table>
-        <caption>{{ states[data.review.state] }}申请（共 {{ data.review.total }} 笔，每页 50 笔）</caption>
-        <thead><tr><th scope="col">编号</th><th scope="col">员工</th><th scope="col">金额</th><th scope="col">收款档案编号</th><th scope="col">状态</th></tr></thead>
-        <tbody>
-          <tr v-for="row in data.review.open" :key="row.id">
-            <td>{{ row.id }}</td><td><button type="button" :disabled="busy" @click="checkEmployee(row.staff_id)">{{ row.staff_id }} · 核对收益</button></td><td>{{ money(row.amount_cents) }}</td><td>{{ row.account }}</td><td>{{ states[row.state] }}</td>
-          </tr>
-          <tr v-if="!data.review.open.length"><td colspan="5">暂无待处理申请</td></tr>
-        </tbody>
-      </table>
+  <t-tab-panel v-if="data.review" value="review" label="提现审核">
+    <div class="common-header top"><span>提现与打款记录</span><t-button theme="default" :loading="busy" @click="load">刷新</t-button></div>
+    <t-alert style="margin:16px 0" message="请在外部实际打款后再登记凭证。登记只更新这笔申请的状态。"></t-alert>
+    <t-form label-width="178px"><t-form-item label="待处理状态"><t-select style="width:160px" v-model="reviewState" @change="selectReviewState" :disabled="busy">
+        <t-option value="pending" label="待审核"></t-option><t-option value="approved" label="待打款"></t-option>
+      </t-select>
+    </t-form-item></t-form>
+    <div style="overflow:auto;margin:12px 0">
+      <h4 style="margin:20px 0 12px">{{ states[data.review.state] }}申请（共 {{ data.review.total }} 笔，每页 50 笔）</h4>
+      <t-table row-key="id" :data="data.review.open" :columns="openColumns" :loading="busy" size="medium" hover>
+        <template #staff_id="{row}"><t-button type="button" theme="default" variant="text" :disabled="busy" @click="checkEmployee(row.staff_id)">{{ row.staff_id }} · 核对收益</t-button></template>
+        <template #amount_cents="{row}">{{ money(row.amount_cents) }}</template>
+        <template #state="{row}">{{ states[row.state] }}</template>
+      </t-table>
     </div>
-    <nav class="sales-pages" aria-label="待处理申请分页">
-      <button type="button" :disabled="busy || reviewPage <= 1" @click="reviewTurn(reviewPage - 1)">上一页</button>
-      <span>第 {{ data.review.page }} / {{ data.review.pages }} 页</span>
-      <button type="button" :disabled="busy || reviewPage >= data.review.pages" @click="reviewTurn(reviewPage + 1)">下一页</button>
-    </nav>
+    <div class="bottom-box"><com-pagination v-if="data.review.total" :total="Number(data.review.total)" :page="reviewPage" :limit="50" :page-size-options="[50]" @page-change="reviewTurn"></com-pagination></div>
     <p v-if="data.review.balance" role="status">员工 #{{ data.review.balance.employee }} · 当前佣金 {{ money(data.review.balance.earned) }} · 扣除已申请与已打款后的余额 {{ money(data.review.balance.available) }} · {{ data.review.balance.holds }} 笔待核对</p>
-    <form class="sales-form" @submit.prevent="mutate('review', decision, '提现状态已更新。')">
-      <label>申请编号<input v-model.trim="decision.id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
-      <label>审核操作<select v-model="decision.state"><option value="approved">批准</option><option value="rejected">拒绝</option><option value="paid">登记已打款</option></select></label>
-      <label v-if="decision.state === 'paid'">打款凭证<input v-model.trim="decision.reference" maxlength="120" required></label>
-      <button type="submit" :disabled="busy">确认</button>
-    </form>
-    <div class="sales-table">
-      <table>
-        <caption>已处理申请（共 {{ data.review.closed_total }} 笔，每页 50 笔）</caption>
-        <thead><tr><th scope="col">编号</th><th scope="col">员工</th><th scope="col">金额</th><th scope="col">状态</th><th scope="col">凭证</th></tr></thead>
-        <tbody>
-          <tr v-for="row in data.review.closed" :key="row.id">
-            <td>{{ row.id }}</td><td>{{ row.staff_id }}</td><td>{{ money(row.amount_cents) }}</td><td>{{ states[row.state] }}</td><td>{{ row.reference }}</td>
-          </tr>
-          <tr v-if="!data.review.closed.length"><td colspan="5">暂无已处理申请</td></tr>
-        </tbody>
-      </table>
+    <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default ref="decisionForm">
+      <t-form-item label="申请编号"><t-input v-model.trim="decision.id" inputmode="numeric"></t-input></t-form-item>
+      <t-form-item label="审核操作"><t-select v-model="decision.state"><t-option value="approved" label="批准"></t-option><t-option value="rejected" label="拒绝"></t-option><t-option value="paid" label="登记已打款"></t-option></t-select></t-form-item>
+      <t-form-item v-if="decision.state === 'paid'" label="打款凭证"><t-input v-model.trim="decision.reference" :maxlength="120"></t-input></t-form-item>
+      <t-button style="margin:16px 0 0 178px" theme="primary" :disabled="busy" @click="mutate('review', decision, '提现状态已更新。')">确认</t-button>
+    </t-form>
+    <div style="overflow:auto;margin:12px 0">
+      <h4 style="margin:20px 0 12px">已处理申请（共 {{ data.review.closed_total }} 笔，每页 50 笔）</h4>
+      <t-table row-key="id" :data="data.review.closed" :columns="closedColumns" :loading="busy" size="medium" hover>
+        <template #amount_cents="{row}">{{ money(row.amount_cents) }}</template>
+        <template #state="{row}">{{ states[row.state] }}</template>
+      </t-table>
     </div>
-    <nav class="sales-pages" aria-label="已处理申请分页">
-      <button type="button" :disabled="busy || closedPage <= 1" @click="closedTurn(closedPage - 1)">上一页</button>
-      <span>第 {{ data.review.closed_page }} / {{ data.review.closed_pages }} 页</span>
-      <button type="button" :disabled="busy || closedPage >= data.review.closed_pages" @click="closedTurn(closedPage + 1)">下一页</button>
-    </nav>
-  </section>
+    <div class="bottom-box"><com-pagination v-if="data.review.closed_total" :total="Number(data.review.closed_total)" :page="closedPage" :limit="50" :page-size-options="[50]" @page-change="closedTurn"></com-pagination></div>
+  </t-tab-panel>
+  <t-tab-panel v-if="data.review" value="evidence" label="提成补证与退款">
+    <div class="common-header top"><span>原订单核对</span><t-button theme="default" :loading="busy" @click="load">刷新</t-button></div>
+    <t-divider align="left">付款事件漏记补证</t-divider>
+    <p>处理插件启用期间漏记的付款，或订单明细补齐后仍显示“订单项与订单金额待核对”的订单。须从付款时的原始记录核实销售归属和每个商品的当时比例；已冻结订单还须与原销售、客户、付款时间及总额一致。当前销售设置不能作为历史凭据。无原始凭据时不要提交，保持待核。</p>
+    <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default ref="recoveryForm">
+      <t-form-item label="原生订单编号"><t-input v-model.trim="recovery.order_id" inputmode="numeric"></t-input></t-form-item>
+      <t-form-item label="付款时销售编号"><t-input v-model.trim="recovery.staff_id" inputmode="numeric"></t-input></t-form-item>
+      <t-form-item label="付款时商品比例" help="例如 300:25.00,301:10.00"><t-input v-model.trim="recovery.rates" :maxlength="500"></t-input></t-form-item>
+      <t-form-item label="原始日志及归属/比例凭据"><t-input v-model.trim="recovery.reference" :maxlength="200"></t-input></t-form-item>
+      <t-button style="margin:16px 0 0 178px" theme="primary" :disabled="busy" @click="mutate('review', recovery, '漏记订单已按原始凭据补记。')">核对并补记</t-button>
+    </t-form>
+    <t-divider align="left">产品周期退款核对</t-divider>
+    <p>先在 V10 核对原生退款、原订单和服务期，再填写该订单退款后的提成及核对依据。退款仍在途或账目不一致时系统会继续待核；原生退款变化后原核定自动失效。</p>
+    <t-form label-width="178px" style="margin:20px 0;max-width:680px" prevent-submit-default ref="refundForm">
+      <t-form-item label="原提成订单编号"><t-input v-model.trim="refundReview.order_id" inputmode="numeric"></t-input></t-form-item>
+      <t-form-item label="退款后提成金额"><t-input v-model.trim="refundReview.commission" inputmode="decimal"></t-input></t-form-item>
+      <t-form-item label="原生退款核对依据"><t-input v-model.trim="refundReview.reference" :maxlength="200"></t-input></t-form-item>
+      <t-button style="margin:16px 0 0 178px" theme="primary" :disabled="busy" @click="mutate('review', refundReview, '产品退款已核对。')">记录核定</t-button>
+    </t-form>
+  </t-tab-panel>
+  </t-tabs>
 
   <p v-if="data && !data.personal && !data.manage && !data.review">请联系管理员启用你的销售身份。</p>
-</main>
+</t-card>
+<t-dialog :visible.sync="confirmVisible" header="确认客户归属变更" width="520px">
+  <p v-if="pendingAssignment">本次将调整 {{pendingAssignment.form.client_ids ? pendingAssignment.form.client_ids.length : 1}} 位客户的销售归属。调整后只影响未来付款订单，既有提成快照和账本保持原记录。请核对目标销售及客户后确认。</p>
+  <template slot="footer"><t-button theme="default" @click="confirmVisible=false">取消</t-button><t-button theme="primary" :loading="busy" @click="confirmAssignment">确认变更</t-button></template>
+</t-dialog></com-config>
+</div>
 <script src="/plugins/addon/six_distribution/template/admin/assets/sales.js?v=1.0.0" defer></script>
