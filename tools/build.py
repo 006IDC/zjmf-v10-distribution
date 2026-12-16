@@ -22,9 +22,12 @@ def main():
     commit = git(root, 'rev-parse', '--verify', args.ref+'^{commit}').decode().strip()
     assets = json.loads(git(root, 'show', commit + ':docs/RELEASE-ASSETS.json'))
     tag = assets['version']
+    release_tag = assets.get('release_tag', tag)
+    if release_tag not in (tag, tag + '-r2'):
+        raise SystemExit('Invalid release revision')
     if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?', tag):
         raise SystemExit('Invalid release version')
-    if os.getenv('GITHUB_REF_TYPE') == 'tag' and os.environ['GITHUB_REF_NAME'] != tag:
+    if os.getenv('GITHUB_REF_TYPE') == 'tag' and os.environ['GITHUB_REF_NAME'] != release_tag:
         raise SystemExit('Tag differs from the committed release metadata')
     if assets['prerelease'] is not ('-rc.' in tag):
         raise SystemExit('Incorrect prerelease flag')
@@ -37,7 +40,7 @@ def main():
         if not git(root, 'show', commit + ':' + doc).strip():
             raise SystemExit('Empty ' + doc)
     if not assets['prerelease']:
-        link = f'https://github.com/006IDC/zjmf-v10-distribution/releases/download/{tag}/{installer}'
+        link = f'https://github.com/006IDC/zjmf-v10-distribution/releases/download/{release_tag}/{installer}'
         for doc in ['README.md', 'docs/INSTALLATION.md']:
             if link.encode() not in git(root, 'show', commit + ':' + doc):
                 raise SystemExit('Incorrect installer link in ' + doc)

@@ -2,7 +2,7 @@
 
 给销售员工分配客户、设置商品提成。员工能查收益和申请提现，财务可以审核并登记打款。
 
-[下载 six_distribution-1.0.0.zip](https://github.com/006IDC/zjmf-v10-distribution/releases/download/v1.0.0/six_distribution-1.0.0.zip) · [下载校验文件](https://github.com/006IDC/zjmf-v10-distribution/releases/download/v1.0.0/SHA256SUMS.txt) · [适用环境](COMPATIBILITY.md)
+[下载 six_distribution-1.0.0.zip](https://github.com/006IDC/zjmf-v10-distribution/releases/download/v1.0.0-r2/six_distribution-1.0.0.zip) · [下载校验文件](https://github.com/006IDC/zjmf-v10-distribution/releases/download/v1.0.0-r2/SHA256SUMS.txt) · [适用环境](COMPATIBILITY.md)
 
 ## 首次安装
 
