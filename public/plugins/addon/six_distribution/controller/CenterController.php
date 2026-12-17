@@ -73,7 +73,7 @@ class CenterController extends PluginAdminBaseController
                     if (!is_array($clients) || !$clients || count($clients) > 100) {
                         throw new \DomainException('每次请选择 1 至 100 位客户。');
                     }
-                    Staff::assignMany(array_map(fn($client) => $this->id(['id' => $client], 'id'), $clients),
+                    Staff::assignMany(array_map(function ($client) { return $this->id(['id' => $client], 'id'); }, $clients),
                         $this->id($data, 'staff_id', true));
                     break;
                 case 'rate':
