@@ -4,6 +4,10 @@
 
 [下载 six_distribution-1.0.0.zip](https://github.com/006IDC/zjmf-v10-distribution/releases/download/v1.0.0-r3/six_distribution-1.0.0.zip) · [下载校验文件](https://github.com/006IDC/zjmf-v10-distribution/releases/download/v1.0.0-r3/SHA256SUMS.txt) · [适用环境](COMPATIBILITY.md)
 
+## 已安装的站点如何升级
+
+请先备份站点文件和数据库，在测试站验证升级。打开智简魔方后台「应用 → 应用列表 → 其他应用升级」，确认应用标识一致、授权有效且有兼容的更高版本后，再点升级。没有可用更新时，请勿直接覆盖或卸载重装。
+
 ## 首次安装
 
 本文适用于智简魔方 V10 10.7.5。先停用官方销售管理。同一笔订单只用一套销售提成规则。

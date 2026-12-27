@@ -18,4 +18,6 @@ for name in ["README.md", "docs/INSTALLATION.md", f"docs/RELEASE-{tag[1:]}.md", 
             raise SystemExit(f"{name} missing {value}")
     if "v10-offline-upgrade-public" in text:
         raise SystemExit("Unexpected legacy upgrade link")
+if "其他应用升级" not in (root / "docs/INSTALLATION.md").read_text():
+    raise SystemExit("Missing native upgrade instructions")
 print("PASS installation instructions", tag)

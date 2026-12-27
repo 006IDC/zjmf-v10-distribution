@@ -23,7 +23,7 @@ jobs:
       - name: Scan source and history for secrets and private data
         if: matrix.php == '8.3'
         run: bash .github/privacy.sh source
-      - name: Check installer and offline upgrade instructions
+      - name: Check installation and native upgrade instructions
         run: python3 .github/check_installation.py
 
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0

@@ -40,12 +40,3 @@ condition = "AND"
 paths = ['''^dist/manifest\.json$''']
 regexTarget = "line"
 regexes = ['''^\s*"addon/[a-z0-9_]+/auth(?:_clientarea)?\.php": "[a-f0-9]{64}",?\s*$''']
-
-# The installer build verifies each ZIP index digest against the archived bytes.
-# Limit this rule to the exact generated metadata path and a PHP file SHA-256.
-[[allowlists]]
-targetRules = ["generic-api-key"]
-condition = "AND"
-paths = ['''^dist/six_distribution[-_][a-z0-9._-]+\.zip!addon/six_distribution/v10-manifest\.json$''']
-regexTarget = "match"
-regexes = ['''^auth(?:_clientarea)?\.php": ?"[a-f0-9]{64}"$''']
