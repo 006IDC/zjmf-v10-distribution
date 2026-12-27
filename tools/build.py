@@ -23,7 +23,7 @@ def main():
     assets = json.loads(git(root, 'show', commit + ':docs/RELEASE-ASSETS.json'))
     tag = assets['version']
     release_tag = assets.get('release_tag', tag)
-    if release_tag not in (tag, tag + '-r2'):
+    if release_tag not in (tag, tag + '-r2', tag + '-r3'):
         raise SystemExit('Invalid release revision')
     if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?', tag):
         raise SystemExit('Invalid release version')

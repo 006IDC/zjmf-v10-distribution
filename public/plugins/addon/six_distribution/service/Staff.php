@@ -42,11 +42,11 @@ final class Staff
         }
         $rows = $query->order('id', 'desc')->limit(30)->select()->toArray();
         if ($type === 'client') {
-            $rows = array_values(array_filter($rows, static fn(array $row): bool => self::clientAllowed((int) $row['id'])));
+            $rows = array_values(array_filter($rows, static function (array $row): bool { return self::clientAllowed((int) $row['id']); }));
         }
-        return array_map(static fn(array $row): array => [
+        return array_map(static function (array $row) use ($config): array { return [
             'id' => (int) $row['id'], 'name' => (string) $row[$config['label']],
-        ], $rows);
+        ]; }, $rows);
     }
 
     public static function assignMany(array $clientIds, int $staffId): void
@@ -222,7 +222,7 @@ final class Staff
     {
         $staff = Storage::table('staff')->field('id,enabled')->order('id', 'desc')->limit(50)->select()->toArray();
         $owners = Storage::table('owner')->field('client_id,staff_id')->order('client_id', 'desc')->limit(50)->select()->toArray();
-        $owners = array_values(array_filter($owners, static fn(array $row): bool => self::clientAllowed((int) $row['client_id'])));
+        $owners = array_values(array_filter($owners, static function (array $row): bool { return self::clientAllowed((int) $row['client_id']); }));
         $rates = Storage::table('rate')->order('product_id', 'desc')->limit(50)->select()->toArray();
         $policies = Storage::table('rate_policy')->order('product_id', 'desc')->limit(50)->select()->toArray();
         $cycles = Storage::table('cycle_policy')->order('product_id', 'desc')->limit(100)->select()->toArray();
