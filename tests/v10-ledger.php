@@ -267,6 +267,9 @@ Db::name('admin_role_link')->insertAll([
 ]);
 $reflection = new ReflectionClass(CenterController::class);
 $catalogGuard = $reflection->getMethod('nativeCatalogAccess');
+if (PHP_VERSION_ID < 80100) {
+    $catalogGuard->setAccessible(true);
+}
 expect(false, $catalogGuard->invoke($reflection->newInstanceWithoutConstructor(), 101), 'employee without native lists cannot gain customer search through plugin');
 
 $controller = $reflection->newInstanceWithoutConstructor();
