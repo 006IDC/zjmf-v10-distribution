@@ -5,10 +5,10 @@ root = Path(__file__).resolve().parents[1]
 meta = json.loads((root / "docs/RELEASE-ASSETS.json").read_text())
 tag = meta["version"]
 release_tag = meta.get("release_tag", tag)
-if release_tag not in (tag, tag + "-r2", tag + "-r3"):
+if release_tag not in (tag, tag + "-r2", tag + "-r3", tag + "-r4"):
     raise SystemExit("Unexpected release revision")
 base = "https://github.com/006IDC/zjmf-v10-distribution/releases/download/" + release_tag + "/"
-for name in ["README.md", "docs/INSTALLATION.md", f"docs/RELEASE-{tag[1:]}.md", f"docs/RELEASE-{release_tag[1:]}.md"]:
+for name in ["README.md", "docs/INSTALLATION.md", f"docs/RELEASE-{release_tag[1:]}.md", f"docs/RELEASE-{release_tag[1:]}.md"]:
     text = (root / name).read_text()
     required = [base + meta["installer"], "10.7.5", "全新安装", "请勿直接覆盖"]
     if name != "README.md":

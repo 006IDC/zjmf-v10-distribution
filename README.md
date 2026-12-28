@@ -4,9 +4,9 @@
 
 适用于智简魔方业务系统 V10 10.7.5 全新安装。已有同名插件请勿直接覆盖。
 
-**[下载 GitHub 安装包 1.0.0-r3（ZIP）](https://github.com/006IDC/zjmf-v10-distribution/releases/download/v1.0.0-r3/six_distribution-1.0.0.zip)** · [安装说明](docs/INSTALLATION.md) · [提交问题](https://github.com/006IDC/zjmf-v10-distribution/issues/new) · [官网](https://www.006idc.cn/)
+**[下载 GitHub 安装包 1.0.0-r4（ZIP）](https://github.com/006IDC/zjmf-v10-distribution/releases/download/v1.0.0-r4/six_distribution-1.0.0.zip)** · [安装说明](docs/INSTALLATION.md) · [提交问题](https://github.com/006IDC/zjmf-v10-distribution/issues/new) · [官网](https://www.006idc.cn/)
 
-本包适用于 V10 10.7.5 全新安装。r3 将客户分配、筛选和列表处理改为兼容 PHP 7.3 的闭包，系统内版本号仍为 1.0.0。已有同名插件请勿直接覆盖。
+本包适用于 V10 10.7.5 全新安装。r4 是本次发行批次，系统内版本号仍为 1.0.0。已有同名插件请勿直接覆盖。
 
 ## 第一次安装
 
